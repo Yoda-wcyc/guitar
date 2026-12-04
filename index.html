@@ -573,6 +573,15 @@
     </div>
   </div>
 
+  </section>
+
+  <section class="tab-panel course-panel" id="tab-2" role="tabpanel" data-tab="2" hidden></section>
+  <section class="tab-panel course-panel" id="tab-3" role="tabpanel" data-tab="3" hidden></section>
+  <section class="tab-panel course-panel" id="tab-4" role="tabpanel" data-tab="4" hidden></section>
+  <section class="tab-panel course-panel" id="tab-5" role="tabpanel" data-tab="5" hidden></section>
+  <section class="tab-panel course-panel" id="tab-6" role="tabpanel" data-tab="6" hidden></section>
+
+  <section class="tab-panel" id="tab-8" role="tabpanel" data-tab="8" hidden>
   <section class="capo-tool" id="capoTool">
     <h3>去 Capo 移調</h3>
     <textarea id="cpText" spellcheck="false" placeholder="貼上和弦譜" aria-label="和弦譜"></textarea>
@@ -588,13 +597,6 @@
     <div class="cp-out" id="cpOut" hidden></div>
   </section>
   </section>
-
-  <section class="tab-panel course-panel" id="tab-2" role="tabpanel" data-tab="2" hidden></section>
-  <section class="tab-panel course-panel" id="tab-3" role="tabpanel" data-tab="3" hidden></section>
-  <section class="tab-panel course-panel" id="tab-4" role="tabpanel" data-tab="4" hidden></section>
-  <section class="tab-panel course-panel" id="tab-5" role="tabpanel" data-tab="5" hidden></section>
-  <section class="tab-panel course-panel" id="tab-6" role="tabpanel" data-tab="6" hidden></section>
-
   <script id="course-data">
 // 吉他指法庫 課程內容 v3（tab2–tab6＋延伸 tab7）。由 gen_course.js 產生，格式依規格 6.9＋v2＋v3 修訂（D 節介面）。
 window.COURSE = {
@@ -7647,7 +7649,8 @@ window.COURSE = {
     }
 
     // ---------- 分頁、課程地圖、每天 30 分鐘 ----------
-    const TAB_NAMES = { 1: '指法庫', 2: '指板地圖', 3: '大調＋自然小調', 4: '三和弦琶音', 5: '五聲音階', 6: '即興應用', 7: '延伸音階' };
+    const TAB_NAMES = { 1: '指法庫', 2: '指板地圖', 3: '大調＋自然小調', 4: '三和弦琶音', 5: '五聲音階', 6: '即興應用', 7: '延伸音階', 8: 'Capo移調' };
+    const TOOL_TABS = [8];   // 工具分頁（頁面有 #tab-8 才加）：不是課程，不進課程地圖、週數、進度
     const TABS = [1, 2, 3, 4, 5, 6];   // COURSE 有 tab 7 以上（延伸階段）時，init 補進來
     function stagePct(st) {
       const exs = (st.exercises || []).filter(function (ex) { return !ex.optional; });   // 補充／延伸題（optional）不算進度
@@ -7678,10 +7681,11 @@ window.COURSE = {
       const map = document.getElementById('courseMap');
       map.textContent = '';
       const sum = mapSummary(stages, function (st) { return stagePct(st).pct; }), rec = sum.rec;
-      map.style.setProperty('--cm-n', TABS.length);
+      const ctabs = TABS.filter(function (t) { return TOOL_TABS.indexOf(t) < 0; });
+      map.style.setProperty('--cm-n', ctabs.length);
       map.appendChild(h('button', { type: 'button', class: 'cm-cell', 'data-tab': 1, onclick: function () { showTab(1); } },
         h('b', { text: '1 ' + TAB_NAMES[1] }), '現有工具'));
-      TABS.slice(1).forEach(function (t) {
+      ctabs.slice(1).forEach(function (t) {
         const st = stages.filter(function (s) { return +s.tab === t; })[0];
         const p = st ? stagePct(st) : { done: 0, total: 0, pct: 0 };
         map.appendChild(h('button', { type: 'button', class: 'cm-cell' + (st && st.extension ? ' ext' : ''), 'data-tab': t, onclick: function () { showTab(t); } },
@@ -7759,6 +7763,7 @@ window.COURSE = {
       const bar = document.getElementById('tabbar');
       stages.forEach(function (s) { const t = +s.tab; if (t > 6 && Math.floor(t) === t && TABS.indexOf(t) < 0) TABS.push(t); });
       TABS.sort(function (a, b) { return a - b; });
+      TOOL_TABS.forEach(function (t) { if (document.getElementById('tab-' + t) && TABS.indexOf(t) < 0) TABS.push(t); });
       TABS.forEach(function (t) {   // tab 7 以上沒有現成的 section：接在最後一個分頁後面
         if (document.getElementById('tab-' + t)) return;
         const all = document.querySelectorAll('.tab-panel');
@@ -7773,6 +7778,7 @@ window.COURSE = {
       if (errs.length) alerts.push('課程資料有 ' + errs.length + ' 個問題：\n' + errs.join('\n'));
       function onChange() { renderMap(stages); }
       TABS.slice(1).forEach(function (t) {
+        if (TOOL_TABS.indexOf(t) >= 0) return;
         const panel = document.getElementById('tab-' + t), st = stages.filter(function (s) { return +s.tab === t; })[0];
         if (!st) { panel.textContent = ''; panel.appendChild(h('div', { class: 'box', text: '這個階段的課程內容還沒載入。' })); return; }
         try { renderStage(st, panel, onChange); }
