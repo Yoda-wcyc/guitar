@@ -8066,13 +8066,14 @@ window.COURSE = {
         const tries = [x];
         const sub = function (s) {
           return s.replace(/^([A-G][#b]?)(.*?)(\/.*)?$/, function (all, r, suf, sl) {
-            suf = suf.replace(/MAJ|Maj/g, 'maj').replace(/MIN|Min/g, 'm').replace(/min/g, 'm').replace(/SUS/gi, 'sus').replace(/DIM/gi, 'dim').replace(/ADD/gi, 'add')
+            suf = suf.replace(/^n/, 'm').replace(/MAJ|Maj/g, 'maj').replace(/MIN|Min/g, 'm').replace(/min/g, 'm').replace(/SUS/gi, 'sus').replace(/DIM/gi, 'dim').replace(/ADD/gi, 'add')
               .replace(/[T?)>]$/, '7').replace(/[lI|i]$/, '1').replace(/S$/, '5').replace(/(maj|m|sus|add)[T?]/g, '$17').replace(/O$/, 'o');
             if (sl) sl = sl.replace(/^\/([a-g])/, function (q, l) { return '/' + l.toUpperCase(); });
             return r + suf + (sl || '');
           });
         };
-        tries.push(sub(x), sub(x.replace(/6(?=\/|$)/, 'b')), sub(x.replace(/^([A-G])6/, '$1b')));
+        tries.push(sub(x), sub(x.replace(/6(?=\/|$)/, 'b')), sub(x.replace(/^([A-G])6/, '$1b')),
+          sub(x.replace(/^([A-G][#b]?)[Il|1]([A-G][#b]?)$/, '$1/$2')), sub(x.replace(/^[oO0](?=[a-z\d?/]|$)/, 'D')));   // FIG → F/G、om? → Dm7
         for (let i = 0; i < tries.length; i++) if (parseChord(tries[i])) return tries[i];
         return t;
       }
@@ -8112,6 +8113,41 @@ window.COURSE = {
           return s.replace(/\s+$/, '');
         }).join('\n');
       }
+      // 整張截圖（譜＋右側廣告／和弦圖面板）先切欄，不然 Tesseract 會把兩欄的字併成同一行
+      // 切點＝每個 x 的主色（背景）換色處（分隔線、底色交界）＋寬空白直帶的中線；回傳寬 ≥12% 且有字的欄，不到 2 欄回 []（照整張辨識）
+      function splitColumns(px, w, h) {
+        const step = Math.max(1, Math.floor(h / 600)), rows = Math.ceil(h / step), dom = [], ink = [];
+        for (let x = 0; x < w; x++) {
+          const cnt = new Map(); let best = 0, key = 0;
+          for (let y = 0; y < h; y += step) {
+            const i = (y * w + x) * 4, k = (px[i] >> 2) << 12 | (px[i + 1] >> 2) << 6 | px[i + 2] >> 2, c = (cnt.get(k) || 0) + 1;
+            cnt.set(k, c); if (c > best) { best = c; key = k; }
+          }
+          const r = (key >> 12) * 4, g = (key >> 6 & 63) * 4, b = (key & 63) * 4;
+          let n = 0;
+          for (let y = 0; y < h; y += step) { const i = (y * w + x) * 4; if (Math.abs(px[i] - r) + Math.abs(px[i + 1] - g) + Math.abs(px[i + 2] - b) > 60) n++; }
+          dom.push(key); ink.push(n);
+        }
+        const kd = function (a, b) { return Math.abs((a >> 12) - (b >> 12)) + Math.abs((a >> 6 & 63) - (b >> 6 & 63)) + Math.abs((a & 63) - (b & 63)); };
+        const gap = Math.max(40, w * 0.05), cuts = [0];
+        let run = -1;
+        for (let x = 0; x <= w; x++) {
+          if (x > 0 && x < w && kd(dom[x], dom[x - 1]) >= 6) cuts.push(x);
+          if (x < w && ink[x] <= rows * 0.002) { if (run < 0) run = x; }
+          else { if (run > 0 && x < w && x - run >= gap) cuts.push((run + x) >> 1); run = -1; }
+        }
+        cuts.push(w); cuts.sort(function (a, b) { return a - b; });
+        const segs = [];
+        for (let i = 1; i < cuts.length; i++) {
+          const a = cuts[i - 1], b = cuts[i];
+          if (b - a >= w * 0.12 && ink.slice(a, b).filter(function (n) { return n > rows * 0.002; }).length >= 10) segs.push([a, b]);
+        }
+        return segs.length > 1 ? segs : [];
+      }
+      // 哪一欄是譜：和弦行的和弦數＋中日文歌詞行數
+      function sheetScore(text) {
+        return text.split('\n').reduce(function (s, ln) { const ts = classify(ln); return s + (ts ? ts.filter(function (x) { return x.c; }).length : /[　-鿿]{2}/.test(ln) ? 1 : 0); }, 0);
+      }
 
       function selfTest() {   // 12 個根音 × 全部字尾 × 不斜線／三種斜線低音：每個產生的按法音集合、最低音都對
         const fails = [];
@@ -8131,7 +8167,7 @@ window.COURSE = {
       }
 
       const api = { parseChord: parseChord, chordPcs: chordPcs, nameOf: nameOf, keyFlats: keyFlats, convert: convert, voice: voice, check: check, notesOf: notesOf,
-        findCapo: findCapo, findKey: findKey, fixToken: fixToken, normalizeOcrText: normalizeOcrText, wordsToText: wordsToText, selfTest: selfTest, classify: classify };
+        findCapo: findCapo, findKey: findKey, fixToken: fixToken, normalizeOcrText: normalizeOcrText, wordsToText: wordsToText, splitColumns: splitColumns, sheetScore: sheetScore, selfTest: selfTest, classify: classify };
       (typeof window !== 'undefined' ? window : globalThis).CapoTool = api;
       if (typeof document === 'undefined') return;
 
@@ -8238,11 +8274,32 @@ window.COURSE = {
         }
         function ocr(file) {
           st.textContent = '辨識中…'; st.hidden = false;
-          loadTess().then(function (T) {
-            return T.recognize(file, 'eng+chi_sim+chi_tra', { logger: function (m) { if (m.status === 'recognizing text') st.textContent = '辨識中 ' + Math.round(m.progress * 100) + '%'; } });
-          }).then(function (r) {
+          let k = 0, n = 1;
+          const toText = function (r) {
             const lines = (r.data.lines || []).map(function (L) { return { words: L.words.map(function (w) { return { text: w.text, x0: w.bbox.x0, x1: w.bbox.x1 }; }) }; });
-            const raw = lines.length ? wordsToText(lines) : r.data.text;
+            return lines.length ? wordsToText(lines) : r.data.text;
+          };
+          // 切欄失敗（舊瀏覽器沒有 createImageBitmap 等）就照整張辨識
+          const cols = (window.createImageBitmap ? createImageBitmap(file) : Promise.reject(new Error('no bitmap'))).then(function (bm) {
+            const cv = document.createElement('canvas'); cv.width = bm.width; cv.height = bm.height;
+            const cx = cv.getContext('2d'); cx.drawImage(bm, 0, 0);
+            return splitColumns(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height).map(function (s) {
+              const c = document.createElement('canvas'); c.width = s[1] - s[0]; c.height = cv.height;
+              c.getContext('2d').drawImage(cv, s[0], 0, c.width, c.height, 0, 0, c.width, c.height);
+              return c;
+            });
+          }).catch(function () { return []; });
+          Promise.all([loadTess(), cols]).then(function (a) {
+            const srcs = a[1].length ? a[1] : [file];
+            n = srcs.length;
+            return a[0].createWorker('eng+chi_sim+chi_tra', 1, { logger: function (m) { if (m.status === 'recognizing text') st.textContent = '辨識中 ' + Math.round((k + m.progress) * 100 / n) + '%'; } }).then(function (wk) {
+              const texts = [];
+              return srcs.reduce(function (p, s) { return p.then(function () { return wk.recognize(s); }).then(function (r) { texts.push(toText(r)); k++; }); }, Promise.resolve())
+                .then(function () { wk.terminate(); return texts; }, function (e) { wk.terminate(); throw e; });
+            });
+          }).then(function (texts) {
+            const sc = texts.map(function (t) { return sheetScore(normalizeOcrText(t)); });
+            const raw = texts[sc.indexOf(Math.max.apply(null, sc))];
             ta.value = normalizeOcrText(raw);
             autoCapo();
             st.hidden = true;
