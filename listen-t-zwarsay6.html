@@ -204,7 +204,7 @@
         <button type="button" id="lsAdd">＋ 在目前位置加音</button>
         <button type="button" id="lsForget" disabled>清掉這首的紀錄</button>
       </div>
-      <div class="ls-hint">譜上數字＝跳到那裡　卡片：音名＝試聽、時間＝跳到那裡、弦格＝改位置、技法＝改搥勾滑推顫、－＋＝改半音、✕＝刪（✎＝手動改過，重抓不會蓋掉）　整段換把位：先設 A-B 就只移那一段　淡色＝把握度低　自動存在這台裝置（有嵌入影片時不存聲音；沒影片時錄音存在這台瀏覽器）</div>
+      <div class="ls-hint">譜上數字＝跳到那裡　卡片：音名＝試聽、時間＝跳到那裡、弦格＝改位置、技法＝改搥勾滑推顫、－＋＝改半音、✕＝刪（✎＝手動改過，重抓不會蓋掉）　整段換把位：先設 A-B 就只移那一段，其他音留在原位（要全部重排按〔弦格全部改回自動〕）　淡色＝把握度低　自動存在這台裝置（有嵌入影片時不存聲音；沒影片時錄音存在這台瀏覽器）</div>
       <div class="ls-notes" id="lsNotes"></div>
     </div>
     <div class="ls-tech" id="lsTech" role="dialog" aria-label="改技法" hidden></div>
@@ -933,7 +933,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
         return 0;
       }
       // 整段換把位：第 i0–i1 個音（含）整段移 d 條弦（+1＝往粗弦、把位變高；-1＝往細弦）。同一個連奏組（搥／勾／滑）會一起移，所以還是在同一條弦。
-      // 選到連奏組的一半就把整組都算進來；有任何一個音移不過去（超出 0–22 格或沒有那條弦）就整段不動，回 { err: 那個音 }
+      // 連奏組跨在選取範圍的邊界上＝整組一起移（拆開的話搥勾滑就不在同一條弦了）；有任何一個音移不過去（超出 0–22 格或沒有那條弦）就整段不動，回 { err: 那個音 }
       function shiftRange(notes, path, i0, i1, d) {
         while (i0 > 0 && art(notes[i0])) i0--;
         while (i1 + 1 < notes.length && art(notes[i1 + 1])) i1++;
@@ -1169,7 +1169,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
       const num = function (x, d) { x = +x; return isFinite(x) ? x : d; };
       function packNote(n) {
         const o = { t: r3(n.t), d: r3(n.dur), m: n.midi };
-        if (n.amp) o.a = r3(n.amp); if (n.man) o.man = 1; if (n.pos) o.pos = [n.pos.s, n.pos.f];
+        if (n.amp) o.a = r3(n.amp); if (n.man) o.man = 1; if (n.pos) o.pos = [n.pos.s, n.pos.f]; if (n.hold) o.h = [n.hold.s, n.hold.f];
         if (art(n)) o.k = n.tech; if (n.bend) o.b = n.bend; if (n.release) o.r = 1; if (n.prebend) o.pb = n.prebend; if (n.vibrato) o.vb = 1;
         if (n.conf != null) o.c = Math.round(n.conf * 100) / 100; if (n.tman) o.tm = 1;
         return o;
@@ -1180,7 +1180,8 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
         const n = { t: num(o.t, 0), dur: num(o.d, 0.2), midi: o.m | 0 }, b3 = function (x) { x = x | 0; return x >= 1 && x <= 3 ? x : 0; };
         n.name = noteName(n.midi);
         if (o.a) n.amp = num(o.a, 0); if (o.man) n.man = true;
-        if (Array.isArray(o.pos) && OPEN[(o.pos[0] | 0) - 1] + (o.pos[1] | 0) === n.midi) n.pos = { s: o.pos[0] | 0, f: o.pos[1] | 0 };
+        const sf = function (a) { return Array.isArray(a) && OPEN[(a[0] | 0) - 1] + (a[1] | 0) === n.midi ? { s: a[0] | 0, f: a[1] | 0 } : undefined; };
+        if (sf(o.pos)) n.pos = sf(o.pos); if (sf(o.h)) n.hold = sf(o.h);
         if (ARTZH[o.k]) n.tech = o.k;
         if (b3(o.b)) n.bend = b3(o.b); if (b3(o.pb)) n.prebend = b3(o.pb); if (o.r && (n.bend || n.prebend)) n.release = true; if (o.vb) n.vibrato = true;
         if (o.c != null && isFinite(+o.c)) n.conf = Math.max(0, Math.min(1, +o.c)); if (o.tm) n.tman = true;
@@ -1770,19 +1771,20 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
       });
       function play(midi) { playTone(midiFreq(midi), 0.7); }
       // 重算路徑：手動選的弦格（n.pos）不動，其他照鎖定把位／自動挑
+      // n.hold＝整段換把位時，範圍外的自動音被留在原地的位置：排指法時當成固定，但不算手動（不標 ✎、重抓照常換掉）；改回自動、鎖把位、改那個音的音高／弦格／技法時放掉
       function relayout() {
         const low = st.notes.filter(function (n) { return isLow(n, st.thr); }).length;
         st.view = st.hide ? st.notes.filter(function (n) { return !isLow(n, st.thr); }) : st.notes;
         $('lsLowN').textContent = low ? '把握度低的音 ' + low + ' 個' + (st.hide ? '（已隱藏）' : '（畫淡）') : '';
         st.chordLab = chordLabels(st.chords, st.view);
-        st.path = bestPath(st.view.map(function (n) { return n.midi; }), { notes: st.view, fixed: st.view.map(function (n) { return n.pos; }), lock: st.lock });
+        st.path = bestPath(st.view.map(function (n) { return n.midi; }), { notes: st.view, fixed: st.view.map(function (n) { return n.pos || n.hold; }), lock: st.lock });
         render();
       }
       function edited() { relayout(); draw(); save(); }
       function setPitch(n, d) {
         const m = n.midi + d;
         if (m < LO || m > HI) return;
-        n.midi = m; n.name = noteName(m); n.man = true; n.pos = undefined; play(m); edited();
+        n.midi = m; n.name = noteName(m); n.man = true; n.pos = n.hold = undefined; play(m); edited();
       }
       function delNote(i) {
         const n = st.notes[i];
@@ -1816,7 +1818,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
             ps.forEach(function (q) { sel.add(new Option((n.pos && p && q.s === p.s ? '✎ ' : '') + posTxt(q), q.s + '-' + q.f)); });
             sel.value = n.pos && p ? p.s + '-' + p.f : '';
           }
-          sel.addEventListener('change', function () { const v = sel.value.split('-'); n.pos = sel.value ? { s: +v[0], f: +v[1] } : undefined; edited(); });
+          sel.addEventListener('change', function () { const v = sel.value.split('-'); n.pos = sel.value ? { s: +v[0], f: +v[1] } : undefined; n.hold = undefined; edited(); });
           [['－', '降半音', function () { setPitch(n, -1); }], ['＋', '升半音', function () { setPitch(n, 1); }], ['✕', '刪掉這個音', function () { delNote(st.notes.indexOf(n)); }]].forEach(function (d) {
             const x = document.createElement('button'); x.type = 'button'; x.textContent = d[0]; x.title = d[1]; x.setAttribute('aria-label', n.name + ' ' + d[1]); x.addEventListener('click', d[2]); ed.appendChild(x);
           });
@@ -1839,7 +1841,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
           });
         });
         $('lsTabBox').hidden = !st.view.length;
-        $('lsAuto').disabled = !st.notes.some(function (n) { return n.pos; });
+        $('lsAuto').disabled = !st.notes.some(function (n) { return n.pos || n.hold; });
         $('lsWarn').hidden = !st.warn;
         const cur = st.cur; st.cur = -2; highlight(cur); card(); shiftLab();
         if (tmNote) tmDraw();
@@ -1851,7 +1853,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
         const n = tmNote, i = st.view.indexOf(n), card0 = document.querySelectorAll('#lsNotes .ls-note')[i];
         if (!n || i < 0 || !card0) { tmClose(); return; }
         const p = st.path[i], cur = n.prebend || n.bend || 0;
-        const set = function (fn) { return function () { fn(); n.tman = true; edited(); }; };
+        const set = function (fn) { return function () { fn(); n.tman = true; n.hold = undefined; edited(); }; };
         const bend = function (d) { return set(function () { if (!d) { n.bend = n.prebend = 0; n.release = false; } else if (n.prebend) n.prebend = d; else n.bend = d; }); };
         const artSet = function (a) { return set(function () { n.tech = a; }); };
         tm.textContent = '';
@@ -1881,9 +1883,12 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
         if (!idx.length) return;
         const r = shiftRange(st.view, st.path, idx[0], idx[idx.length - 1], d);
         if (r.err) { status('這段移不過去：' + r.err.name + ' 在' + (d > 0 ? '粗' : '細') + '一條的弦上彈不到（沒有那條弦，或超出 0–22 格）'); return; }
-        r.pos.forEach(function (p, j) { if (p) st.view[r.i0 + j].pos = p; });
+        // 範圍外的音留在按下去之前的弦格：自動排的記成 hold（固定條件，但不算手動）；選到的那段存成手動弦格
+        st.view.forEach(function (n, i) { if ((i < r.i0 || i > r.i1) && !n.pos && st.path[i]) n.hold = { s: st.path[i].s, f: st.path[i].f }; });
+        r.pos.forEach(function (p, j) { if (p) { const n = st.view[r.i0 + j]; n.pos = p; n.hold = undefined; } });
         edited();
-        status('第 ' + (r.i0 + 1) + '–' + (r.i1 + 1) + ' 個音整段移到' + (d > 0 ? '粗一條的弦（把位變高）' : '細一條的弦（把位變低）') + '；連在一起的搥、勾、滑還在同一條弦。其他沒指定弦格的音會自動跟著重排');
+        const extra = r.i1 - r.i0 + 1 - idx.length;
+        status('第 ' + (r.i0 + 1) + '–' + (r.i1 + 1) + ' 個音整段移到' + (d > 0 ? '粗一條的弦（把位變高）' : '細一條的弦（把位變低）') + (extra ? '；跨在 A-B 邊界上的連奏組（搥、勾、滑）整組一起移，所以多帶了 ' + extra + ' 個音' : '') + '；範圍外的音弦格不變');
       }
       $('lsShiftUp').addEventListener('click', function () { shiftSel(1); });
       $('lsShiftDn').addEventListener('click', function () { shiftSel(-1); });
@@ -1948,8 +1953,8 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
       });
       for (let f = 1; f <= 18; f++) $('lsLock').add(new Option(f + '–' + (f + 4) + ' 格', f));
       for (let m = LO; m <= HI; m++) $('lsAddPitch').add(new Option(noteName(m), m));
-      $('lsAuto').addEventListener('click', function () { st.notes.forEach(function (n) { n.pos = undefined; }); edited(); });
-      $('lsLock').addEventListener('change', function () { st.lock = +this.value || 0; edited(); });
+      $('lsAuto').addEventListener('click', function () { st.notes.forEach(function (n) { n.pos = n.hold = undefined; }); edited(); });
+      $('lsLock').addEventListener('change', function () { st.lock = +this.value || 0; st.notes.forEach(function (n) { n.hold = undefined; }); edited(); });
       // 加音：在目前播放位置；音高沒選＝跟現在這個音一樣
       $('lsAdd').addEventListener('click', function () {
         const t = M.ok() ? M.time() : (st.view[st.cur] ? st.view[st.cur].t + 0.1 : 0), v = $('lsAddPitch').value;
