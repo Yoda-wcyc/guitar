@@ -37,10 +37,13 @@
     .ls-video[hidden] { display: none; }
     .ls-video iframe, .ls-video > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
     .ls-wave { display: block; width: 100%; height: 96px; margin-top: 8px; background: var(--ls-card); border: 1px solid var(--ls-line); border-radius: 6px; cursor: crosshair; touch-action: pan-y; }
-    .ls-video[hidden] + .ls-wave { height: 180px; margin-top: 0; }
+    .ls-video[hidden] + .ls-wave { height: 220px; margin-top: 0; }
     .ls-wave[hidden] { display: none; }
     .ls-card { min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--ls-card); border: 1px solid var(--ls-line); border-radius: 8px; }
     .ls-title { font-size: 16px; font-weight: bold; line-height: 1.35; overflow-wrap: anywhere; }
+    .ls-title[contenteditable] { cursor: text; border-radius: 4px; outline: none; }
+    .ls-title[contenteditable]:hover, .ls-title[contenteditable]:focus { box-shadow: 0 0 0 1px var(--ls-line); }
+    .ls-local { color: #8fd18f; }
     .ls-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ls-dim); }
     .ls-chord { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--ls-line); border-bottom: 1px solid var(--ls-line); }
     .ls-chord > b { font-size: 44px; line-height: 1.1; color: var(--ls-acc); overflow-wrap: anywhere; }
@@ -92,7 +95,7 @@
       .ls-stage { grid-template-columns: minmax(0, 1fr); }
       .ls-chord > b { font-size: 36px; }
       .ls-strs, .ls-tab { font-size: 13px; }
-      .ls-video[hidden] + .ls-wave { height: 120px; }
+      .ls-video[hidden] + .ls-wave { height: 140px; }
     }
     @media (max-height: 500px) {
       .ls-video { width: min(100%, calc(72vh * 16 / 9)); margin: 0 auto; }
@@ -113,15 +116,16 @@
       <input type="file" id="lsFile" accept="audio/*,.mp3,.m4a,.wav" hidden>
       <button type="button" id="lsYtOpen" hidden>新分頁開影片</button>
     </div>
-    <div class="ls-msg" id="lsRecSt" role="status">載入影片 → 播到要扒的段落前 → 錄音（選「這個分頁」、勾分享音訊）→ 停止 → 抓音。錄音只在記憶體、最長 3 分鐘；中途暫停、拖動都會自動對時。</div>
+    <div class="ls-msg" id="lsRecSt" role="status">載入影片 → 播到要扒的段落前 → 錄音（選「這個分頁」、勾分享音訊）→ 停止 → 抓音。最長 3 分鐘；中途暫停、拖動都會自動對時。</div>
     <div class="ls-msg ls-status" id="lsStatus" role="status"></div>
+    <div class="ls-msg ls-local" id="lsLocal" hidden>錄音只存在這台電腦的瀏覽器，不會上傳</div>
     <div class="ls-stage">
       <div class="ls-media">
         <div class="ls-video" id="lsVideo" hidden><div id="lsYtPlayer"></div></div>
         <canvas id="lsWave" class="ls-wave" aria-label="波形：拖曳選抓音範圍，點一下跳到該處" hidden></canvas>
       </div>
       <div class="ls-card" id="lsCard">
-        <div class="ls-title" id="lsTitle">還沒載入</div>
+        <div class="ls-title" id="lsTitle" contenteditable="true" spellcheck="false" title="點一下可以改曲名">還沒載入</div>
         <div class="ls-sub"><span id="lsArtist"></span><span id="lsBpm"></span></div>
         <div class="ls-chord"><b id="lsChord">—</b><span>下一個 <b id="lsNext">—</b></span></div>
         <div class="ls-now" id="lsNow">—</div>
@@ -138,7 +142,9 @@
         <button type="button" id="lsSetB">設 B</button>
         <span class="ls-lab" id="lsSel"></span>
         <button type="button" id="lsGo" class="ls-go">抓音</button>
+        <button type="button" id="lsDl" disabled>下載這段錄音</button>
       </div>
+      <div class="ls-hint">抓得不準時，把檔案放到 G:\電吉他\測試音檔\，方便除錯（存在你自己的電腦，不會上傳）</div>
     </div>
     <div class="ls-out" id="lsOut" hidden>
       <div class="ls-tabbox" id="lsTabBox" hidden>
@@ -155,7 +161,7 @@
         <button type="button" id="lsAdd">＋ 在目前位置加音</button>
         <button type="button" id="lsForget" disabled>清掉這首的紀錄</button>
       </div>
-      <div class="ls-hint">譜上數字＝跳到那裡　卡片：音名＝試聽、時間＝跳到那裡、弦格＝改位置、－＋＝改半音、✕＝刪（✎＝手動改過，重抓不會蓋掉）　自動存在這台裝置，不存聲音</div>
+      <div class="ls-hint">譜上數字＝跳到那裡　卡片：音名＝試聽、時間＝跳到那裡、弦格＝改位置、－＋＝改半音、✕＝刪（✎＝手動改過，重抓不會蓋掉）　自動存在這台裝置（有嵌入影片時不存聲音；沒影片時錄音存在這台瀏覽器）</div>
       <div class="ls-notes" id="lsNotes"></div>
     </div>
     <div class="ls-row ls-microw">
@@ -343,21 +349,21 @@
 
       // ---------- 和弦：全部的音（多音）依拍點分窗 → 每窗音級權重 → 對和弦表打分 ----------
       const CN = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
-      const CQ = [['', [0, 4, 7]], ['m', [0, 3, 7]], ['dim', [0, 3, 6]], ['aug', [0, 4, 8]], ['sus2', [0, 2, 7]], ['sus4', [0, 5, 7]],
-        ['7', [0, 4, 7, 10]], ['maj7', [0, 4, 7, 11]], ['m7', [0, 3, 7, 10]], ['m7b5', [0, 3, 6, 10]], ['dim7', [0, 3, 6, 9]],
-        ['add9', [0, 2, 4, 7]], ['6', [0, 4, 7, 9]], ['m6', [0, 3, 7, 9]]];
-      // w：12 個音級的權重（0～1）；有的音算分、缺的音扣分（缺五音扣一半）、多的音扣分、全包含加分、根音在場與根音＝低音加分
-      // 四音和弦（7、6、add9…）多扣 0.6：第四個音要夠重（約 0.3 以上）才會贏過三和弦，旋律經過音不會把 F 變成 F6
+      // 性質與「複雜度成本」：三和弦 0 ＞ 七和弦 0.35 ＞ dim 0.5 ＞ aug、sus、add9、6… 0.6；複雜和弦要分數明顯贏才選
+      const CQ = [['', [0, 4, 7], 0], ['m', [0, 3, 7], 0], ['7', [0, 4, 7, 10], 0.35], ['maj7', [0, 4, 7, 11], 0.35], ['m7', [0, 3, 7, 10], 0.35],
+        ['dim', [0, 3, 6], 0.5], ['aug', [0, 4, 8], 0.6], ['sus2', [0, 2, 7], 0.6], ['sus4', [0, 5, 7], 0.6], ['m7b5', [0, 3, 6, 10], 0.6], ['dim7', [0, 3, 6, 9], 0.6],
+        ['add9', [0, 2, 4, 7], 0.6], ['6', [0, 4, 7, 9], 0.6], ['m6', [0, 3, 7, 9], 0.6]];
+      // w：12 個音級的權重（0～1）；有的音算分、缺的音扣分（缺五音扣一半）、多的音扣分、全包含加分、根音在場與根音＝低音加分、扣複雜度成本
       function nameChord(w, bass) {
         let best = null;
         for (let r = 0; r < 12; r++) CQ.forEach(function (q) {
           const iv = q[1], inC = {}; let s = 0, miss = 0, extra = 0;
           iv.forEach(function (x) { const pc = (r + x) % 12; inC[pc] = 1; if (w[pc] > 0) s += w[pc]; else miss += x === 7 ? 0.5 : 1; });
           for (let pc = 0; pc < 12; pc++) if (w[pc] > 0 && !inC[pc]) extra += w[pc];
-          const sc = s - 1.2 * extra - 0.8 * miss + (miss ? 0 : 0.5) + (w[r] > 0 ? 0.3 : 0) + (r === bass ? 0.4 : 0) - 0.05 * iv.length - (iv.length > 3 ? 0.6 : 0);
+          const sc = s - 1.2 * extra - 0.8 * miss + (miss ? 0 : 0.5) + (w[r] > 0 ? 0.3 : 0) + (r === bass ? 0.4 : 0) - q[2];
           if (!best || sc > best.sc) best = { sc: sc, r: r, q: q[0], pcs: inC };
         });
-        return { name: CN[best.r] + best.q + (bass !== best.r && best.pcs[bass] ? '/' + CN[bass] : ''), root: best.r, pcs: best.pcs };
+        return { name: CN[best.r] + best.q + (bass >= 0 && bass !== best.r && best.pcs[bass] ? '/' + CN[bass] : ''), root: best.r, pcs: best.pcs };
       }
       // BPM：70–139 每個整數試一遍，起音（音量加權）同時貼齊「拍」和「半拍」最多的那個（旋律有八分音符也不會算錯）
       function bpmOf(notes) {
@@ -384,7 +390,9 @@
         return best;
       }
       // 每 2 拍一窗（窗頭對齊拍點；兩拍裡哪一拍當窗頭＝低音起音比較貼齊的那拍）；沒 BPM 時每 1.5 秒一窗
-      // 每窗：跟窗重疊的每個音，依重疊秒數×音量加到音級；最大值的 20% 以下當雜音；3 個音級以上才命名，1–2 個且都在前一個和弦裡就沿用，否則「—」
+      // 每窗：音級權重＝重疊秒數×音量×持續度（音長 1 秒以上算滿，短的經過音權重低）；最大值的 20% 以下當雜音
+      // 低音：E3 以下的音另外投票（重疊秒數×音量），票最多的音級＝低音，用來定根音／斜線低音
+      // 3 個音級以上才命名，1–2 個且都在前一個和弦裡就沿用，否則「—」；最後平滑：前後一樣、中間孤立的一窗且共用 2 個音以上 → 併給鄰居
       function chords(all, bpm) {
         if (!all.length) return [];
         let tmin = Infinity, tmax = 0;
@@ -396,23 +404,32 @@
           const lo = all.filter(function (n) { return n.midi < 52; }), sc = function (o) { let s = 0; lo.forEach(function (n) { s += Math.cos(2 * Math.PI * (n.t - ph - o) / W) * (n.amp || 1); }); return s; };
           if (lo.length && sc(P) > sc(0)) ph += P;
         }
-        const out = [];
+        // 旋律線（最上面那條）上的音多半是經過音：權重打 4 折
+        const mel = {}; skyline(all, { minAmp: 0, minDur: 0.01 }).forEach(function (n) { mel[n.t + '|' + n.midi] = 1; });
+        const win = [];
         for (let w0 = ph + Math.floor((tmin - ph) / W + 1e-9) * W; w0 < tmax - 0.05; w0 += W) {
-          const w = new Array(12).fill(0); let bass = 999;
+          const w = new Array(12).fill(0), low = new Array(12).fill(0);
           all.forEach(function (n) {
             const ov = Math.min(n.t + n.dur, w0 + W) - Math.max(n.t, w0);
             if (ov <= 0.02) return;
-            w[n.midi % 12] += ov * (n.amp || 1);
-            if (ov > Math.min(0.15, W * 0.25) && n.midi < bass) bass = n.midi;
+            w[n.midi % 12] += ov * (n.amp || 1) * Math.min(1, n.dur) * (mel[n.t + '|' + n.midi] ? 0.4 : 1);
+            if (n.midi <= 52) low[n.midi % 12] += ov * (n.amp || 1);
           });
-          const mx = Math.max.apply(null, w), v = w.map(function (x) { return mx && x >= mx * 0.2 ? x / mx : 0; }), cnt = v.filter(function (x) { return x > 0; }).length, p = out[out.length - 1];
+          const lm = Math.max.apply(null, low), bass = lm > 0 ? low.indexOf(lm) : -1;
+          const mx = Math.max.apply(null, w), v = w.map(function (x) { return mx && x >= mx * 0.2 ? x / mx : 0; });
+          if (bass >= 0) v[bass] = Math.max(v[bass], 0.3);
+          const cnt = v.filter(function (x) { return x > 0; }).length, p = win[win.length - 1];
           let c = null;
-          if (cnt >= 3) c = nameChord(v, bass < 999 && v[bass % 12] ? bass % 12 : -1);
+          if (cnt >= 3 || (cnt === 2 && bass >= 0)) c = nameChord(v, bass);
           else if (cnt && p && p.pcs && v.every(function (x, pc) { return !x || p.pcs[pc]; })) c = { name: p.name, pcs: p.pcs };
-          const name = c ? c.name : '—';
-          if (p && p.name === name) { p.t1 = w0 + W; continue; }
-          out.push({ t0: w0, t1: w0 + W, name: name, pcs: c && c.pcs });
+          win.push({ t0: w0, t1: w0 + W, name: c ? c.name : '—', pcs: c && c.pcs });
         }
+        for (let i = 1; i < win.length - 1; i++) {
+          const a = win[i - 1], x = win[i], b = win[i + 1];
+          if (a.name === b.name && x.name !== a.name && a.pcs && (!x.pcs || Object.keys(x.pcs).filter(function (pc) { return a.pcs[pc]; }).length >= 2)) { x.name = a.name; x.pcs = a.pcs; }
+        }
+        const out = [];
+        win.forEach(function (x) { const p = out[out.length - 1]; if (p && p.name === x.name) p.t1 = x.t1; else out.push(x); });
         return out;
       }
       // 和弦標在旋律音上：每個和弦開始後的第一個旋律音
@@ -582,7 +599,7 @@
       const M = {
         ok: function () { return st.mode === 'video' ? ytReady : st.mode === 'audio' && !!audio.src; },
         time: function () { return st.mode === 'video' ? (ytReady ? yt.getCurrentTime() || 0 : 0) : audio.currentTime || 0; },
-        dur: function () { return st.mode === 'video' ? (ytReady ? yt.getDuration() || 0 : 0) : audio.duration || st.dur; },
+        dur: function () { return st.mode === 'video' ? (ytReady ? yt.getDuration() || 0 : 0) : (isFinite(audio.duration) && audio.duration) || st.dur; },   // 錄音器的 webm 常常沒寫長度（Infinity）
         paused: function () { return st.mode === 'video' ? !ytReady || yt.getPlayerState() !== 1 : audio.paused; },
         speed: function () { return st.mode === 'video' ? (ytReady && yt.getPlaybackRate ? yt.getPlaybackRate() || 1 : 1) : audio.playbackRate || 1; },
         seek: function (t) { if (st.mode === 'video') { if (ytReady) yt.seekTo(Math.max(0, t), true); } else audio.currentTime = Math.max(0, t); },
@@ -596,6 +613,7 @@
         if (m !== 'video' && ytReady) yt.pauseVideo();
         if (m === 'video') audio.pause();
         $('lsCtrl').hidden = !m;
+        $('lsLocal').hidden = !(m === 'audio' && st.hasAudio);
         showOut();
       }
       const showOut = function () { $('lsOut').hidden = !(st.notes.length || st.mode); };
@@ -604,9 +622,9 @@
       const r3 = function (x) { return Math.round(x * 1000) / 1000; };
       function saveNow() {
         clearTimeout(saveT);
-        if (!st.id || !(st.notes.length || st.all.length || st.tombs.length || st.b > st.a)) return;
+        if (!st.id || !(st.notes.length || st.all.length || st.tombs.length || st.b > st.a || st.hasAudio)) return;
         const rec = {
-          v: 1, id: st.id, title: st.title, author: st.author, engine: st.engine, bpm: st.bpm, lock: st.lock, a: r3(st.a), b: r3(st.b), loop: $('lsLoop').checked, ext: st.ext,
+          v: 1, id: st.id, title: st.title, author: st.author, engine: st.engine, bpm: st.bpm, lock: st.lock, a: r3(st.a), b: r3(st.b), loop: $('lsLoop').checked, ext: st.ext, audio: st.hasAudio ? 1 : 0,
           map: st.map.map(function (g) { return { r0: r3(g.r0), r1: r3(g.r1), v0: r3(g.v0), k: g.k }; }),
           notes: st.notes.map(function (n) { const o = { t: r3(n.t), d: r3(n.dur), m: n.midi }; if (n.amp) o.a = r3(n.amp); if (n.man) o.man = 1; if (n.pos) o.pos = [n.pos.s, n.pos.f]; return o; }),
           all: st.all.map(function (n) { return [r3(n.t), r3(n.dur), n.midi, r3(n.amp || 1)]; }),
@@ -614,6 +632,40 @@
         };
         try { localStorage.setItem(KEY + st.id, JSON.stringify(rec)); $('lsForget').disabled = false; }
         catch (e) { status('存檔失敗（瀏覽器空間不夠？）：' + e.message); }
+      }
+      // ---------- 錄音存檔：IndexedDB（gtListen／audio），key 跟譜一樣；存錄音器的原始 Blob（或上傳的檔），不存解碼後的 PCM ----------
+      function idb(mode, fn) {
+        return new Promise(function (res, rej) {
+          if (!window.indexedDB) { rej(new Error('這個瀏覽器不能存')); return; }
+          const q = indexedDB.open('gtListen', 1);
+          q.onupgradeneeded = function () { q.result.createObjectStore('audio'); };
+          q.onerror = function () { rej(q.error || new Error('打不開瀏覽器資料庫')); };
+          q.onsuccess = function () {
+            const db = q.result; let r;
+            try { const tx = db.transaction('audio', mode); r = fn(tx.objectStore('audio'));
+              tx.oncomplete = function () { db.close(); res(r && r.result); };
+              tx.onerror = tx.onabort = function () { db.close(); rej(tx.error || new Error('存不進去')); };
+            } catch (e) { db.close(); rej(e); }
+          };
+        });
+      }
+      // 存這首的錄音；存不進去（空間不夠、隱私模式）就降級成只存譜
+      function keepAudio(blob, name) {
+        const id = st.id;
+        if (!id) return Promise.resolve();
+        return idb('readwrite', function (o) { return o.put({ blob: blob, name: name, at: Date.now() }, id); }).then(function () {
+          if (st.id === id) { st.hasAudio = true; $('lsLocal').hidden = st.mode !== 'audio'; saveNow(); }
+        }, function (e) {
+          if (st.id === id) { st.hasAudio = false; $('lsLocal').hidden = true; saveNow(); recMsg('錄音存不進這台瀏覽器（' + (e && e.name || '空間不夠或隱私模式') + '）：只存譜，重新整理後要重錄才有聲音'); }
+        });
+      }
+      // 載回這首的錄音（有的話）→ 用錄音當播放來源
+      function restoreAudio(id) {
+        return idb('readonly', function (o) { return o.get(id); }).then(function (v) {
+          if (!v || !v.blob || st.id !== id) return false;
+          st.hasAudio = true;
+          return loadBlob(v.blob, v.name || '錄音', null, true).then(function () { return true; });
+        }).catch(function () { return false; });
       }
       let saveT = 0;
       const save = function () { clearTimeout(saveT); saveT = setTimeout(saveNow, 300); };
@@ -635,17 +687,20 @@
       }
       function resetSong() {
         st.mono = null; st.sr = 0; st.dur = 0; st.ra = st.rb = st.a = st.b = 0; st.map = []; st.notes = []; st.all = []; st.tombs = []; st.path = []; st.chords = []; st.chordLab = [];
-        st.bpm = 0; st.engine = ''; st.lock = 0; st.cur = -1; st.title = ''; st.author = ''; st.ext = false; st.peaks = null;
+        st.bpm = 0; st.engine = ''; st.lock = 0; st.cur = -1; st.title = ''; st.author = ''; st.ext = false; st.peaks = null; st.hasAudio = false; st.blob = null; $('lsDl').disabled = true;
+        if (audio.src) { audio.pause(); URL.revokeObjectURL(audio.src); audio.removeAttribute('src'); }
         $('lsLock').value = '0'; $('lsWave').hidden = true; $('lsForget').disabled = true;
       }
       $('lsForget').addEventListener('click', function () {
-        if (!st.id || !window.confirm('清掉這首的紀錄（音符、修改、A-B）？錄音不受影響。')) return;
+        if (!st.id || !window.confirm('清掉這首的紀錄（音符、修改、A-B，還有存在這台電腦的錄音）？')) return;
         try { localStorage.removeItem(KEY + st.id); } catch (e) { }
+        const had = st.hasAudio; st.hasAudio = false;
+        idb('readwrite', function (o) { return o.delete(st.id); }).catch(function () { });
         clearTimeout(saveT);
         st.notes = []; st.all = []; st.tombs = []; st.chords = []; st.chordLab = []; st.lock = 0; st.a = st.b = 0; st.bpm = 0; st.engine = '';
         $('lsLock').value = '0'; $('lsForget').disabled = true;
         relayout(); draw(); selText();
-        status('已清掉這首的紀錄');
+        status('已清掉這首的紀錄' + (had ? '（存在這台電腦的錄音也刪了；這次開著的還能播）' : ''));
       });
 
       // ---------- YouTube 嵌入 ----------
@@ -671,7 +726,24 @@
         try { localStorage.setItem(KEY + 'last', st.url); } catch (e) { }
         relayout(); selText();
         status(old ? '已載回這首的紀錄（' + st.notes.length + ' 個音）' : '');
+        if (!st.title) oembed(v.id);
         recMsg('載入影片中…'); $('lsYtOpen').hidden = true;
+        const id = v.id;
+        (old && old.audio ? restoreAudio(id) : Promise.resolve(false)).then(function (got) {
+          if (st.id !== id) return;
+          if (got) { st.ext = true; $('lsYtOpen').hidden = false; recMsg('這支影片不能嵌入：已載回上次的錄音，播放用錄音。要重錄：〔新分頁開影片〕→〔錄音〕'); return; }
+          if (old && old.audio) status('這首的錄音沒找到（可能被瀏覽器清掉了），只載回譜');
+          openPlayer(v, old);
+        });
+      }
+      // 曲名：YouTube oEmbed（讀不到就顯示網址，也可以自己點曲名改）
+      function oembed(id) {
+        if (!window.fetch) return;
+        fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id)).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+          if (j && st.id === id && !st.title && typeof j.title === 'string') { st.title = j.title.slice(0, 200); st.author = String(j.author_name || '').slice(0, 100); card(); save(); }
+        }).catch(function () { });
+      }
+      function openPlayer(v, old) {
         loadYtApi().then(function () {
           setMode('video');
           const ready = old ? '已載回紀錄；要再抓別段：播到那裡前按〔錄音〕' : '播到要扒的段落前，按〔錄音〕';
@@ -681,8 +753,8 @@
             events: {
               onReady: function () { ytReady = true; recMsg(ready); },
               onError: function (e) {
-                if (e.data === 101 || e.data === 150 || e.data === 100) {
-                  setMode(st.mono ? 'audio' : ''); st.ext = true; $('lsYtOpen').hidden = false;
+                if (e.data === 101 || e.data === 150 || e.data === 153 || e.data === 100) {
+                  setMode(audio.src ? 'audio' : ''); st.ext = true; $('lsYtOpen').hidden = false;
                   recMsg('這支影片不能嵌入：按〔新分頁開影片〕播放，再按〔錄音〕選那個分頁、勾分享音訊');
                 } else recMsg('影片載入失敗（錯誤 ' + e.data + '）');
               }
@@ -704,25 +776,34 @@
       $('lsFile').addEventListener('change', function () {
         const file = this.files && this.files[0];
         if (!file) return;
-        saveNow(); resetSong(); st.id = ''; relayout();
-        loadBlob(file, file.name, null);
+        if (rec) return;
+        saveNow(); resetSong(); st.id = 'f:' + file.name.slice(0, 120) + ':' + file.size; st.url = '';
+        const old = loadRec(st.id);
+        if (old) { restore(old); $('lsForget').disabled = false; }
+        if (!st.title) st.title = file.name;
+        try { localStorage.setItem(KEY + 'last', st.id); } catch (e) { }
+        relayout(); selText();
+        loadBlob(file, file.name, null, !!old).then(function () { if (old) status('已載回這首的紀錄（' + st.notes.length + ' 個音）'); return keepAudio(file, file.name); });
       });
       // Blob（音檔或錄音）→ 解碼 → 波形；只在記憶體。map＝錄這個分頁時的對照表（播放用影片），否則播放用這個 Blob
-      function loadBlob(blob, name, map) {
+      // keep＝載回舊專案：A-B 用存的，不重設
+      function loadBlob(blob, name, map, keep) {
         status('解碼中…');
+        const id0 = st.id;
         return blob.arrayBuffer().then(function (ab) { return ctx().decodeAudioData(ab); }).then(function (buf) {
+          if (st.id !== id0) return;   // 解碼途中已換別首
           const n = buf.length, mono = new Float32Array(n);
           for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
-          st.mono = mono; st.sr = buf.sampleRate; st.dur = buf.duration; st.peaks = null;
+          st.mono = mono; st.sr = buf.sampleRate; st.dur = buf.duration; st.peaks = null; st.blob = blob; $('lsDl').disabled = false;
           st.ra = 0; st.rb = Math.min(buf.duration, 60);
           if (map) { st.map = squeeze(map.segs, map.W, buf.duration); st.recW = map.W; setMode('video'); }
           else {
             if (audio.src) URL.revokeObjectURL(audio.src);
             audio.src = URL.createObjectURL(blob); st.map = [{ r0: 0, r1: buf.duration, v0: 0, k: 1 }];
-            if (!st.id) { st.title = name; st.author = ''; }
             setMode('audio');
           }
-          abFromSel();
+          if (!st.title && !st.url) st.title = name;
+          if (!keep) abFromSel();
           $('lsWave').hidden = false;
           status(name + '　' + buf.duration.toFixed(1) + ' 秒' + (map && !map.segs.length ? '：影片一直沒在播，錄到的聲音對不到影片' : ''));
           selText(); draw(); card();
@@ -740,6 +821,8 @@
         if (rec) { rec.stop(); return; }
         if (!canRecTab()) { recMsg('錄分頁聲音只能用桌機 Chrome／Edge；可以改用上傳音檔'); return; }
         const here = st.mode === 'video' && ytReady && !st.ext;
+        // 沒影片時譜的時間是對著錄音的：重錄＝取代舊錄音，舊譜（含手動改的）對不上新錄音，要一起清
+        if (!here && st.id && (st.hasAudio || st.notes.length) && !window.confirm('重錄會取代這首的舊錄音；舊的譜（包括手動改的音）時間是對著舊錄音的，會一起清掉。確定重錄？')) return;
         recMsg(here ? '請選「這個分頁」並勾「分享分頁音訊」' : '請選正在播影片的那個分頁，並勾「分享分頁音訊」');
         navigator.mediaDevices.getDisplayMedia({
           video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
@@ -765,7 +848,9 @@
           if (!chunks.length) { recMsg('沒錄到聲音'); return; }
           const map = here ? { segs: buildMap(samp), W: samp[samp.length - 1].r } : null;
           recMsg(here ? '錄好了（對到影片 ' + map.segs.length + ' 段）；拖曳波形選段落（最多 60 秒），按〔抓音〕' : '錄好了；拖曳波形選段落（最多 60 秒），按〔抓音〕');
-          loadBlob(new Blob(chunks, { type: mr.mimeType || 'audio/webm' }), '分頁錄音', map);
+          const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+          if (!here) { st.notes = []; st.all = []; st.tombs = []; st.chords = []; st.chordLab = []; st.a = st.b = 0; st.engine = ''; st.bpm = 0; st.cur = -1; st.hasAudio = false; relayout(); }
+          loadBlob(blob, '分頁錄音', map).then(function () { if (!here) keepAudio(blob, '分頁錄音'); });
         };
         tracks.forEach(function (t) { t.addEventListener('ended', stop); });   // 在 Chrome 按「停止共用」也會停
         if (here && M.paused()) M.play();
@@ -800,6 +885,12 @@
         st.notes.forEach(function (n) { const r = unmapT(st.map, n.t); if (r != null) g.fillRect(X(r), 0, Math.max(1, dpr), H * 0.18); });
         const pr = M.ok() ? unmapT(st.map, M.time()) : null;
         if (pr != null) { g.fillStyle = '#ff5252'; g.fillRect(X(pr), 0, Math.max(1, 2 * dpr), H); }
+        // 沒影片（播錄音）：波形就是畫面，標 A、B 和播放位置
+        if (st.mode === 'audio') {
+          g.font = Math.round(12 * dpr) + 'px system-ui,sans-serif'; g.textBaseline = 'top';
+          if (st.b > st.a) { g.fillStyle = '#4caf50'; [['A', st.a], ['B', st.b]].forEach(function (x) { g.fillRect(X(x[1]), 0, Math.max(1, dpr), H); g.fillText(x[0], X(x[1]) + 3 * dpr, H - 16 * dpr); }); }
+          if (pr != null) { const s = clock(pr) + '／' + clock(st.dur), w = g.measureText(s).width; g.fillStyle = '#fff'; g.fillText(s, Math.max(2 * dpr, Math.min(X(pr) + 5 * dpr, W - w - 4 * dpr)), 4 * dpr); }
+        }
       }
       window.addEventListener('resize', function () { st.peaks = null; draw(); });
       let drag = null;
@@ -852,7 +943,8 @@
         for (let k = 0; k < st.notes.length; k++) { if (st.notes[k].t <= t + 0.03) i = k; else break; }
         if (i !== st.cur) highlight(i);
         card();
-        if (!paused) draw();
+        if (!paused || t !== st.lastT) draw();   // 暫停中跳到別處也要重畫播放位置
+        st.lastT = t;
       }
       setInterval(tick, 100);
       function highlight(i) {
@@ -875,7 +967,7 @@
       const posTxt = function (p) { return p.s + '弦' + p.f + '格'; };
       function card() {
         if (st.mode === 'video' && ytReady && !st.title) { const d = yt.getVideoData ? yt.getVideoData() : null; if (d && d.title) { st.title = d.title; st.author = d.author || ''; } }
-        $('lsTitle').textContent = st.title || '還沒載入';
+        if (document.activeElement !== $('lsTitle')) $('lsTitle').textContent = st.title || st.url || '還沒載入';
         $('lsArtist').textContent = st.author;
         $('lsBpm').textContent = st.bpm ? 'BPM ≈ ' + st.bpm : '';
         $('lsEngine').textContent = st.engine ? '抓音引擎：' + ENG[st.engine] : '';
@@ -1063,13 +1155,36 @@
           })();
         }).catch(function (e) { $('lsMicOut').textContent = '麥克風沒開：' + e.message; });
       });
+      $('lsTitle').addEventListener('blur', function () {
+        const t = this.textContent.trim().slice(0, 200);
+        if (t && t !== (st.title || st.url)) { st.title = t; save(); }
+      });
+      $('lsTitle').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
+      // 下載這段錄音：原始 Blob 存成檔案（使用者自己按、存在本機），檔名＝曲名或影片 ID_起始秒
+      $('lsDl').addEventListener('click', function () {
+        const b = st.blob;
+        if (!b) return;
+        const ext = { ogg: 'ogg', webm: 'webm', wav: 'wav', mpeg: 'mp3', mp3: 'mp3', mp4: 'm4a', aac: 'm4a', flac: 'flac' }[(b.type.match(/ogg|webm|wav|mpeg|mp3|mp4|aac|flac/) || [])[0]] || ((b.name || '').match(/\.(\w{2,4})$/) || [0, 'webm'])[1];
+        const start = st.map.length && st.mode === 'video' ? Math.max(0, Math.round(st.map[0].v0)) : 0;
+        const base = (/^f:/.test(st.id) ? (st.title || '').replace(/\.\w{2,4}$/, '') : st.title || st.id || '錄音').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 80);
+        const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = base + '_' + start + 's.' + ext;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+        window.__LS_DL__ = a.download;
+      });
       window.addEventListener('pagehide', saveNow);
       // 重新整理後：自動載回上一首
       (function () {
         let last = ''; try { last = localStorage.getItem(KEY + 'last') || ''; } catch (e) { }
         if (last && ytId(last)) { $('lsYt').value = last; loadVideo(last); }
+        else if (/^f:/.test(last)) {
+          const old = loadRec(last);
+          if (!old) return;
+          st.id = last; restore(old); $('lsForget').disabled = false; relayout(); selText();
+          restoreAudio(last).then(function (got) { status(got ? '已載回上次的音檔和譜（' + st.notes.length + ' 個音）' : '已載回譜（' + st.notes.length + ' 個音）；音檔沒存到，要聽請再上傳一次'); });
+        }
       })();
-      window.__LISTEN__ = { st: st, audio: audio, M: M, draw: draw, tick: tick, startRec: startRec, canRecTab: canRecTab, copyText: copyText, saveNow: saveNow, loadVideo: loadVideo, loadBlob: loadBlob, runBP: runBP, get yt() { return yt; }, get rec() { return rec; } };
+      window.__LISTEN__ = { idb: idb, st: st, audio: audio, M: M, draw: draw, tick: tick, startRec: startRec, canRecTab: canRecTab, copyText: copyText, saveNow: saveNow, loadVideo: loadVideo, loadBlob: loadBlob, runBP: runBP, get yt() { return yt; }, get rec() { return rec; } };
     })();
   </script>
 </body>
