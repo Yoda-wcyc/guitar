@@ -35,7 +35,9 @@
     .ls-media { min-width: 0; }
     .ls-video { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; }
     .ls-video[hidden] { display: none; }
-    .ls-video iframe, .ls-video > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .ls-video iframe, .ls-video > div, .ls-video video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .ls-video video { object-fit: contain; background: #000; }
+    .ls-video [hidden] { display: none; }
     .ls-wave { display: block; width: 100%; height: 96px; margin-top: 8px; background: var(--ls-card); border: 1px solid var(--ls-line); border-radius: 6px; cursor: crosshair; touch-action: pan-y; }
     .ls-video[hidden] + .ls-wave { height: 220px; margin-top: 0; }
     .ls-wave[hidden] { display: none; }
@@ -112,8 +114,8 @@
       <input type="url" id="lsYt" class="ls-yt" placeholder="貼 YouTube 網址" aria-label="YouTube 網址">
       <button type="button" id="lsYtLoad" class="ls-go">載入影片</button>
       <button type="button" id="lsRec" class="ls-go">錄音</button>
-      <button type="button" id="lsFileBtn">上傳音檔</button>
-      <input type="file" id="lsFile" accept="audio/*,.mp3,.m4a,.wav" hidden>
+      <button type="button" id="lsFileBtn">載入影片或音檔</button>
+      <input type="file" id="lsFile" accept="audio/*,video/*,.mp3,.m4a,.wav,.ogg,.mp4,.m4v,.webm,.mov,.mkv" hidden>
       <button type="button" id="lsYtOpen" hidden>新分頁開影片</button>
     </div>
     <div class="ls-msg" id="lsRecSt" role="status">載入影片 → 播到要扒的段落前 → 錄音（選「這個分頁」、勾分享音訊）→ 停止 → 抓音。最長 3 分鐘；中途暫停、拖動都會自動對時。</div>
@@ -121,7 +123,7 @@
     <div class="ls-msg ls-local" id="lsLocal" hidden>錄音只存在這台電腦的瀏覽器，不會上傳</div>
     <div class="ls-stage">
       <div class="ls-media">
-        <div class="ls-video" id="lsVideo" hidden><div id="lsYtPlayer"></div></div>
+        <div class="ls-video" id="lsVideo" hidden><div id="lsYtPlayer"></div><video id="lsFileVid" playsinline preload="auto" hidden></video></div>
         <canvas id="lsWave" class="ls-wave" aria-label="波形：拖曳選抓音範圍，點一下跳到該處" hidden></canvas>
       </div>
       <div class="ls-card" id="lsCard">
@@ -579,6 +581,9 @@
         bpm: 0, engine: '', peaks: null, mic: null, mode: '', cur: -1, loops: 0, title: '', author: '', ext: false, busy: false };
       const audio = new Audio();
       audio.preservesPitch = true; audio.mozPreservesPitch = true; audio.webkitPreservesPitch = true;
+      const vid = $('lsFileVid');   // 電腦裡的影片檔（mode 'file'）
+      vid.preservesPitch = true; vid.mozPreservesPitch = true; vid.webkitPreservesPitch = true;
+      const me = function () { return st.mode === 'file' ? vid : audio; };
       let actx = null, yt = null, ytReady = false;
       const ctx = function () { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; };
       const clock = function (t) { t = Math.max(0, Math.floor(t || 0)); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
@@ -597,21 +602,23 @@
 
       // 媒體：影片（YouTube IFrame API）或音檔（<audio>），同一組操作
       const M = {
-        ok: function () { return st.mode === 'video' ? ytReady : st.mode === 'audio' && !!audio.src; },
-        time: function () { return st.mode === 'video' ? (ytReady ? yt.getCurrentTime() || 0 : 0) : audio.currentTime || 0; },
-        dur: function () { return st.mode === 'video' ? (ytReady ? yt.getDuration() || 0 : 0) : (isFinite(audio.duration) && audio.duration) || st.dur; },   // 錄音器的 webm 常常沒寫長度（Infinity）
-        paused: function () { return st.mode === 'video' ? !ytReady || yt.getPlayerState() !== 1 : audio.paused; },
-        speed: function () { return st.mode === 'video' ? (ytReady && yt.getPlaybackRate ? yt.getPlaybackRate() || 1 : 1) : audio.playbackRate || 1; },
-        seek: function (t) { if (st.mode === 'video') { if (ytReady) yt.seekTo(Math.max(0, t), true); } else audio.currentTime = Math.max(0, t); },
-        play: function () { if (st.mode === 'video') { if (ytReady) yt.playVideo(); } else if (audio.src) audio.play().catch(function (e) { status('無法播放：' + e.message); }); },
-        pause: function () { if (st.mode === 'video') { if (ytReady) yt.pauseVideo(); } else audio.pause(); },
-        rate: function (r) { if (st.mode === 'video') { if (ytReady) yt.setPlaybackRate(r); } audio.playbackRate = r; audio.preservesPitch = true; }
+        ok: function () { return st.mode === 'video' ? ytReady : (st.mode === 'audio' || st.mode === 'file') && !!me().src; },
+        time: function () { return st.mode === 'video' ? (ytReady ? yt.getCurrentTime() || 0 : 0) : me().currentTime || 0; },
+        dur: function () { return st.mode === 'video' ? (ytReady ? yt.getDuration() || 0 : 0) : (isFinite(me().duration) && me().duration) || st.dur; },   // 錄音器的 webm 常常沒寫長度（Infinity）
+        paused: function () { return st.mode === 'video' ? !ytReady || yt.getPlayerState() !== 1 : me().paused; },
+        speed: function () { return st.mode === 'video' ? (ytReady && yt.getPlaybackRate ? yt.getPlaybackRate() || 1 : 1) : me().playbackRate || 1; },
+        seek: function (t) { if (st.mode === 'video') { if (ytReady) yt.seekTo(Math.max(0, t), true); } else me().currentTime = Math.max(0, t); },
+        play: function () { if (st.mode === 'video') { if (ytReady) yt.playVideo(); } else if (me().src) me().play().catch(function (e) { status('無法播放：' + e.message); }); },
+        pause: function () { if (st.mode === 'video') { if (ytReady) yt.pauseVideo(); } else me().pause(); },
+        rate: function (r) { if (st.mode === 'video') { if (ytReady) yt.setPlaybackRate(r); } [audio, vid].forEach(function (m) { m.playbackRate = r; m.preservesPitch = true; }); }
       };
       function setMode(m) {
         st.mode = m;
-        $('lsVideo').hidden = m !== 'video';
+        $('lsVideo').hidden = m !== 'video' && m !== 'file';
+        $('lsYtPlayer').hidden = m === 'file'; vid.hidden = m !== 'file';
         if (m !== 'video' && ytReady) yt.pauseVideo();
-        if (m === 'video') audio.pause();
+        if (m !== 'audio') audio.pause();
+        if (m !== 'file') vid.pause();
         $('lsCtrl').hidden = !m;
         $('lsLocal').hidden = !(m === 'audio' && st.hasAudio);
         showOut();
@@ -622,9 +629,9 @@
       const r3 = function (x) { return Math.round(x * 1000) / 1000; };
       function saveNow() {
         clearTimeout(saveT);
-        if (!st.id || !(st.notes.length || st.all.length || st.tombs.length || st.b > st.a || st.hasAudio)) return;
+        if (!st.id || !(st.notes.length || st.all.length || st.tombs.length || st.b > st.a || st.hasAudio || st.vfile)) return;
         const rec = {
-          v: 1, id: st.id, title: st.title, author: st.author, engine: st.engine, bpm: st.bpm, lock: st.lock, a: r3(st.a), b: r3(st.b), loop: $('lsLoop').checked, ext: st.ext, audio: st.hasAudio ? 1 : 0,
+          v: 1, id: st.id, title: st.title, author: st.author, engine: st.engine, bpm: st.bpm, lock: st.lock, a: r3(st.a), b: r3(st.b), loop: $('lsLoop').checked, ext: st.ext, audio: st.hasAudio ? 1 : 0, vfile: st.vfile ? 1 : 0,
           map: st.map.map(function (g) { return { r0: r3(g.r0), r1: r3(g.r1), v0: r3(g.v0), k: g.k }; }),
           notes: st.notes.map(function (n) { const o = { t: r3(n.t), d: r3(n.dur), m: n.midi }; if (n.amp) o.a = r3(n.amp); if (n.man) o.man = 1; if (n.pos) o.pos = [n.pos.s, n.pos.f]; return o; }),
           all: st.all.map(function (n) { return [r3(n.t), r3(n.dur), n.midi, r3(n.amp || 1)]; }),
@@ -673,7 +680,7 @@
       const num = function (x, d) { x = +x; return isFinite(x) ? x : d; };
       function restore(rec) {
         st.title = String(rec.title || ''); st.author = String(rec.author || ''); st.engine = rec.engine === 'bp' || rec.engine === 'yin' ? rec.engine : '';
-        st.bpm = num(rec.bpm, 0); st.lock = Math.max(0, Math.min(18, Math.round(num(rec.lock, 0)))); st.a = num(rec.a, 0); st.b = num(rec.b, 0); st.ext = !!rec.ext;
+        st.bpm = num(rec.bpm, 0); st.lock = Math.max(0, Math.min(18, Math.round(num(rec.lock, 0)))); st.a = num(rec.a, 0); st.b = num(rec.b, 0); st.ext = !!rec.ext; st.vfile = !!rec.vfile;
         $('lsLoop').checked = rec.loop !== false; $('lsLock').value = String(st.lock);
         st.map = (Array.isArray(rec.map) ? rec.map : []).map(function (g) { return { r0: num(g.r0, 0), r1: num(g.r1, 0), v0: num(g.v0, 0), k: num(g.k, 1) || 1 }; });
         const okM = function (m) { return m >= LO && m <= HI; };
@@ -689,6 +696,7 @@
         st.mono = null; st.sr = 0; st.dur = 0; st.ra = st.rb = st.a = st.b = 0; st.map = []; st.notes = []; st.all = []; st.tombs = []; st.path = []; st.chords = []; st.chordLab = [];
         st.bpm = 0; st.engine = ''; st.lock = 0; st.cur = -1; st.title = ''; st.author = ''; st.ext = false; st.peaks = null; st.hasAudio = false; st.blob = null; $('lsDl').disabled = true;
         if (audio.src) { audio.pause(); URL.revokeObjectURL(audio.src); audio.removeAttribute('src'); }
+        clearVid(); st.vfile = false;
         $('lsLock').value = '0'; $('lsWave').hidden = true; $('lsForget').disabled = true;
       }
       $('lsForget').addEventListener('click', function () {
@@ -771,10 +779,21 @@
         recMsg('影片開好後回到這裡，按〔錄音〕，選那個分頁、勾分享音訊');
       });
 
-      // ---------- 上傳音檔（備援，不存檔） ----------
+      // ---------- 載入電腦裡的影片或音檔：key＝檔名＋大小；音檔存進 IndexedDB，影片檔太大不存（重新整理後要重選同一個檔） ----------
+      function clearVid() {
+        vid.onloadedmetadata = vid.onerror = null;
+        if (vid.getAttribute('src')) { vid.pause(); URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); vid.load(); }
+      }
+      // shortcut: 超過 15 分鐘或 1 GB 的影片不整支解碼（解碼後的聲音會吃掉好幾百 MB 記憶體、可能讓分頁當掉），改用〔錄音〕只錄要的那段
+      const VMAX_SEC = 15 * 60, VMAX_BYTES = 1e9;
+      const vTooBig = function (why) {
+        status('');
+        recMsg('這支影片' + why + '，沒辦法整支讀進來抓音。影片照樣能播：播到要扒的段落前按〔錄音〕，會直接錄這支影片的聲音（最長 3 分鐘），停止後再按〔抓音〕。');
+      };
       $('lsFileBtn').addEventListener('click', function () { $('lsFile').click(); });
       $('lsFile').addEventListener('change', function () {
         const file = this.files && this.files[0];
+        this.value = '';   // 下次選同一個檔也會觸發
         if (!file) return;
         if (rec) return;
         saveNow(); resetSong(); st.id = 'f:' + file.name.slice(0, 120) + ':' + file.size; st.url = '';
@@ -783,20 +802,53 @@
         if (!st.title) st.title = file.name;
         try { localStorage.setItem(KEY + 'last', st.id); } catch (e) { }
         relayout(); selText();
-        loadBlob(file, file.name, null, !!old).then(function () { if (old) status('已載回這首的紀錄（' + st.notes.length + ' 個音）'); return keepAudio(file, file.name); });
+        const asAudio = function (note) {
+          return loadBlob(file, file.name, null, !!old).then(function () { if (old) status('已載回這首的紀錄（' + st.notes.length + ' 個音）'); if (note) recMsg(note); return keepAudio(file, file.name); });
+        };
+        if (!/^video\//.test(file.type) && !/\.(mp4|m4v|webm|mov|mkv)$/i.test(file.name)) { asAudio(); return; }
+        const id = st.id;
+        status('讀取影片中…');
+        vid.onloadedmetadata = function () {
+          vid.onloadedmetadata = vid.onerror = null;
+          if (st.id !== id) return;
+          if (!vid.videoWidth) { clearVid(); asAudio('這個檔沒有畫面（或畫面格式瀏覽器不支援），只用聲音'); return; }
+          st.vfile = true; setMode('file'); save();
+          recMsg(old ? '已接上這首的紀錄（' + st.notes.length + ' 個音）' : '影片載入了；聲音直接從檔案讀，不用錄音');
+          if (isFinite(vid.duration) && vid.duration > VMAX_SEC) { vTooBig('超過 15 分鐘'); return; }   // 錄影軟體的 webm 可能沒寫長度（Infinity），只能靠檔案大小擋
+          if (file.size > VMAX_BYTES) { vTooBig('超過 1 GB'); return; }
+          loadBlob(file, file.name, null, !!old, true);
+        };
+        vid.onerror = function () {
+          vid.onloadedmetadata = vid.onerror = null;
+          if (st.id !== id) return;
+          clearVid(); setMode(''); status('');
+          recMsg('這個影片檔瀏覽器播不了（常見於部分 mkv、HEVC／H.265 編碼）：請先轉成 mp4（H.264）再載入');
+        };
+        vid.src = URL.createObjectURL(file);
       });
       // Blob（音檔或錄音）→ 解碼 → 波形；只在記憶體。map＝錄這個分頁時的對照表（播放用影片），否則播放用這個 Blob
       // keep＝載回舊專案：A-B 用存的，不重設
-      function loadBlob(blob, name, map, keep) {
-        status('解碼中…');
+      // vfile＝電腦裡的影片檔：<video> 已經在播，只解碼聲音來抓音，時間軸就是影片時間
+      function readAB(blob) {
+        return new Promise(function (res, rej) {
+          const r = new FileReader();
+          r.onprogress = function (e) { if (e.lengthComputable && e.total > 5e6) status('讀取中 ' + Math.round(e.loaded / e.total * 100) + '%…'); };
+          r.onload = function () { res(r.result); };
+          r.onerror = function () { rej(r.error || new Error('讀不到檔案')); };
+          r.readAsArrayBuffer(blob);
+        });
+      }
+      function loadBlob(blob, name, map, keep, vfile) {
+        status('讀取中…');
         const id0 = st.id;
-        return blob.arrayBuffer().then(function (ab) { return ctx().decodeAudioData(ab); }).then(function (buf) {
+        return readAB(blob).then(function (ab) { status(vfile ? '解碼聲音中…（長影片要等一下）' : '解碼中…'); return ctx().decodeAudioData(ab); }).then(function (buf) {
           if (st.id !== id0) return;   // 解碼途中已換別首
           const n = buf.length, mono = new Float32Array(n);
           for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
-          st.mono = mono; st.sr = buf.sampleRate; st.dur = buf.duration; st.peaks = null; st.blob = blob; $('lsDl').disabled = false;
+          st.mono = mono; st.sr = buf.sampleRate; st.dur = buf.duration; st.peaks = null; st.blob = vfile ? null : blob; $('lsDl').disabled = !st.blob;
           st.ra = 0; st.rb = Math.min(buf.duration, 60);
-          if (map) { st.map = squeeze(map.segs, map.W, buf.duration); st.recW = map.W; setMode('video'); }
+          if (map) { st.map = squeeze(map.segs, map.W, buf.duration); st.recW = map.W; setMode(st.mode === 'file' ? 'file' : 'video'); }
+          else if (vfile) { st.map = [{ r0: 0, r1: buf.duration, v0: 0, k: 1 }]; setMode('file'); }
           else {
             if (audio.src) URL.revokeObjectURL(audio.src);
             audio.src = URL.createObjectURL(blob); st.map = [{ r0: 0, r1: buf.duration, v0: 0, k: 1 }];
@@ -807,7 +859,11 @@
           $('lsWave').hidden = false;
           status(name + '　' + buf.duration.toFixed(1) + ' 秒' + (map && !map.segs.length ? '：影片一直沒在播，錄到的聲音對不到影片' : ''));
           selText(); draw(); card();
-        }).catch(function (e) { status('無法解碼：' + e.message); });
+        }).catch(function (e) {
+          if (st.id !== id0) return;
+          if (vfile) vTooBig('的聲音讀不進來（' + (e && (e.name || e.message) || '記憶體不夠？') + '）');
+          else status('無法解碼：' + e.message);
+        });
       }
 
       // ---------- 錄音：有嵌入影片＝錄「這個分頁」並每 100 ms 記對照表；否則錄另開的分頁 ----------
@@ -819,6 +875,13 @@
       let rec = null;
       $('lsRec').addEventListener('click', function () {
         if (rec) { rec.stop(); return; }
+        if (st.mode === 'file') {
+          const cs = vid.captureStream || vid.mozCaptureStream;
+          if (!cs || !window.MediaRecorder) { recMsg('這個瀏覽器不能直接錄影片的聲音：請先把影片剪短再載入'); return; }
+          const tr = cs.call(vid).getAudioTracks();
+          if (!tr.length) { recMsg('這支影片抓不到聲音軌'); return; }
+          startRec(new MediaStream(tr), true); return;
+        }
         if (!canRecTab()) { recMsg('錄分頁聲音只能用桌機 Chrome／Edge；可以改用上傳音檔'); return; }
         const here = st.mode === 'video' && ytReady && !st.ext;
         // 沒影片時譜的時間是對著錄音的：重錄＝取代舊錄音，舊譜（含手動改的）對不上新錄音，要一起清
@@ -913,8 +976,10 @@
         st.a = Math.min.apply(null, iv.map(function (x) { return x[0]; })); st.b = Math.max.apply(null, iv.map(function (x) { return x[1]; }));
       }
       function selText() { $('lsSel').textContent = st.b > st.a ? 'A ' + clock1(st.a) + '－B ' + clock1(st.b) : ''; card(); }
-      $('lsSetA').addEventListener('click', function () { st.a = M.time(); if (st.b <= st.a) st.b = st.a + 2; selText(); save(); });
-      $('lsSetB').addEventListener('click', function () { st.b = Math.max(M.time(), st.a + 0.05); selText(); save(); });
+      // 音檔、影片檔：時間軸＝聲音時間，A-B 同時就是抓音範圍
+      const selFromAB = function () { if (st.mode !== 'video' && st.mono) { st.ra = Math.max(0, st.a); st.rb = Math.min(st.dur, st.b); draw(); } };
+      $('lsSetA').addEventListener('click', function () { st.a = M.time(); if (st.b <= st.a) st.b = st.a + 2; selFromAB(); selText(); save(); });
+      $('lsSetB').addEventListener('click', function () { st.b = Math.max(M.time(), st.a + 0.05); selFromAB(); selText(); save(); });
       $('lsLoop').addEventListener('change', save);
 
       // ---------- 播放、變速、A-B ----------
@@ -1017,8 +1082,8 @@
       }
       $('lsGo').addEventListener('click', function () {
         if (st.busy) return;
-        if (!st.mono) { status(st.notes.length ? '這是載回的紀錄，沒有聲音；要重抓請先錄音' : '先錄音或上傳音檔'); return; }
-        if (st.rb - st.ra > 60.05) { status('一次最多 60 秒，請在波形上拖曳選小一點'); return; }
+        if (!st.mono) { status(st.mode === 'file' ? '這支影片沒有整支讀進來：播到要扒的段落前按〔錄音〕，錄好再抓音' : st.notes.length ? '這是載回的紀錄，沒有聲音；要重抓請先錄音' : '先錄音或載入影片／音檔'); return; }
+        if (st.rb - st.ra > 60.05) { status('一次最多 60 秒：把 A-B 設短一點，或在波形上拖曳選小一點'); return; }
         const iv = vRanges(st.map, st.ra, st.rb);
         if (!iv.length) { status('選的這段影片沒在播（暫停中錄的），換一段'); return; }
         st.busy = true; $('lsGo').disabled = true; status('載入 Basic Pitch 模型…');
@@ -1165,7 +1230,7 @@
         const b = st.blob;
         if (!b) return;
         const ext = { ogg: 'ogg', webm: 'webm', wav: 'wav', mpeg: 'mp3', mp3: 'mp3', mp4: 'm4a', aac: 'm4a', flac: 'flac' }[(b.type.match(/ogg|webm|wav|mpeg|mp3|mp4|aac|flac/) || [])[0]] || ((b.name || '').match(/\.(\w{2,4})$/) || [0, 'webm'])[1];
-        const start = st.map.length && st.mode === 'video' ? Math.max(0, Math.round(st.map[0].v0)) : 0;
+        const start = st.map.length && (st.mode === 'video' || st.mode === 'file') ? Math.max(0, Math.round(st.map[0].v0)) : 0;
         const base = (/^f:/.test(st.id) ? (st.title || '').replace(/\.\w{2,4}$/, '') : st.title || st.id || '錄音').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 80);
         const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = base + '_' + start + 's.' + ext;
         document.body.appendChild(a); a.click(); a.remove();
@@ -1181,10 +1246,11 @@
           const old = loadRec(last);
           if (!old) return;
           st.id = last; restore(old); $('lsForget').disabled = false; relayout(); selText();
+          if (old.vfile) { status('已載回譜（' + st.notes.length + ' 個音）'); recMsg('這首是電腦裡的影片檔「' + (st.title || last.split(':')[1]) + '」：請按〔載入影片或音檔〕重新選同一個檔，就會接上（影片檔太大，沒有存在瀏覽器）'); return; }
           restoreAudio(last).then(function (got) { status(got ? '已載回上次的音檔和譜（' + st.notes.length + ' 個音）' : '已載回譜（' + st.notes.length + ' 個音）；音檔沒存到，要聽請再上傳一次'); });
         }
       })();
-      window.__LISTEN__ = { idb: idb, st: st, audio: audio, M: M, draw: draw, tick: tick, startRec: startRec, canRecTab: canRecTab, copyText: copyText, saveNow: saveNow, loadVideo: loadVideo, loadBlob: loadBlob, runBP: runBP, get yt() { return yt; }, get rec() { return rec; } };
+      window.__LISTEN__ = { idb: idb, st: st, audio: audio, vid: vid, M: M, draw: draw, tick: tick, startRec: startRec, canRecTab: canRecTab, copyText: copyText, saveNow: saveNow, loadVideo: loadVideo, loadBlob: loadBlob, runBP: runBP, get yt() { return yt; }, get rec() { return rec; } };
     })();
   </script>
 </body>
