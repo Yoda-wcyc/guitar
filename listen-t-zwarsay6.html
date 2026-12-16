@@ -105,6 +105,11 @@
     .ls-tn.ls-low { opacity: 0.4; }
     .ls-note.ls-low { opacity: 0.5; }
     .ls-tool input[type=range] { width: 120px; accent-color: var(--ls-acc); }
+    /* 音量：寬度固定，播放列不會因為它換行或跳動 */
+    .ls-volw { display: inline-flex; align-items: center; gap: 6px; }
+    .ls-tool .ls-mute { width: 40px; padding-left: 0; padding-right: 0; }
+    .ls-tool input.ls-vol { width: 90px; }
+    .ls-volv { width: 3.2em; white-space: nowrap; }
     .ls-tool .ls-tk { min-height: 32px; padding: 2px 6px; border: 0; border-top: 1px dashed var(--ls-line); border-radius: 0; background: transparent; color: var(--ls-dim); font-size: 12px; }
     .ls-tool .ls-tk.on { color: #7ee0ff; font: bold 13px Consolas, Menlo, monospace; }
     .ls-tool .ls-tk:hover { background: #1c2c4d; color: var(--ls-fg); }
@@ -201,6 +206,7 @@
       <div class="ls-row">
         <button type="button" id="lsPlay">▶ 播放</button>
         <span class="ls-seg" id="lsRate"><button type="button" data-r="0.5">0.5x</button><button type="button" data-r="0.75">0.75x</button><button type="button" data-r="1" class="active">1x</button></span>
+        <span class="ls-volw"><button type="button" id="lsMute" class="ls-mute" aria-pressed="false" title="靜音／取消靜音" aria-label="靜音">🔊</button><input type="range" id="lsVol" class="ls-vol" min="0" max="100" step="1" value="100" aria-label="音量" title="音量"><span class="ls-lab ls-volv" id="lsVolV">100%</span></span>
         <label class="ls-lab"><input type="checkbox" id="lsLoop" checked> A-B 重複</label>
         <button type="button" id="lsSetA">設 A</button>
         <button type="button" id="lsSetB">設 B</button>
@@ -1262,7 +1268,8 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
         bpm: 0, engine: '', peaks: null, mic: null, mode: '', cur: -1, loops: 0, title: '', author: '', ext: false, busy: false,
         view: [],        // 畫面上的音（開了「隱藏低把握度的音」時比 notes 少）；path、反白、卡片的第幾個都是對 view
         pc: [],          // 音高線（contourPieces 的段）
-        eng: 'v2', lo: 55, hide: false, thr: 0.4, warn: false };   // 抓音方式、音域下限（引擎的 loMidi）、隱藏低把握度、門檻、這段主奏可能被蓋住
+        eng: 'v2', lo: 55, hide: false, thr: 0.4, warn: false,
+        vol: 100, mute: false };   // 音量（0–100）、靜音：全站共用一份，不跟著哪一首   // 抓音方式、音域下限（引擎的 loMidi）、隱藏低把握度、門檻、這段主奏可能被蓋住
       const audio = new Audio();
       audio.preservesPitch = true; audio.mozPreservesPitch = true; audio.webkitPreservesPitch = true;
       const vid = $('lsFileVid');   // 電腦裡的影片檔（mode 'file'）
@@ -1280,7 +1287,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
       function playTone(f, dur) {
         const c = ctx(), o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
         o.type = 'triangle'; o.frequency.value = f;
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.3 * (st.mute ? 0 : st.vol / 100)), t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
         o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
       }
 
@@ -1307,10 +1314,27 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
         if (m !== 'audio') audio.pause();
         if (m !== 'file') vid.pause();
         $('lsCtrl').hidden = !m;
+        applyVol();
         if (m && /^貼網址/.test($('lsRecSt').textContent)) recMsg('');   // 一開始的提示：載入東西後就收掉
         $('lsLocal').hidden = !(m === 'audio' && st.hasAudio);
         showOut();
       }
+      // ---------- 音量：三種播放來源（嵌入的 YouTube、電腦裡的影片、錄音／音檔）一起設；存在 localStorage，全站共用 ----------
+      // 「新分頁開影片」的聲音在另一個分頁，這裡管不到，滑桿只管錄音回放
+      // 錄 <video>（captureStream）：實測調小、靜音都不影響錄到的音量。錄這個分頁的嵌入影片：錄到的就是放出來的聲音 → 錄音期間音量先回 100%、滑桿鎖住（volLock），錄完調回來
+      const VOL = 'gtListen:vol'; let volLock = false;
+      try { const o = JSON.parse(localStorage.getItem(VOL) || 'null'); if (o) { st.vol = Math.max(0, Math.min(100, Math.round(num(o.v, 100)))); st.mute = !!o.m; } } catch (e) { }
+      function applyVol() {
+        const v = volLock ? 100 : st.vol, m = !volLock && st.mute;
+        [audio, vid].forEach(function (e) { e.volume = v / 100; e.muted = m; });
+        if (ytReady && yt.setVolume) { yt.setVolume(v); if (m) yt.mute(); else yt.unMute(); }
+        $('lsVol').value = String(st.vol); $('lsVol').disabled = $('lsMute').disabled = volLock;
+        $('lsVolV').textContent = st.mute ? '靜音' : st.vol + '%'; $('lsMute').textContent = st.mute || !st.vol ? '🔇' : '🔊'; $('lsMute').setAttribute('aria-pressed', st.mute ? 'true' : 'false');
+      }
+      const volSet = function () { try { localStorage.setItem(VOL, JSON.stringify({ v: st.vol, m: st.mute ? 1 : 0 })); } catch (e) { } applyVol(); };
+      $('lsVol').addEventListener('input', function () { st.vol = +this.value; if (st.vol) st.mute = false; volSet(); });
+      $('lsMute').addEventListener('click', function () { st.mute = !st.mute; volSet(); });
+      applyVol();
       const showOut = function () { $('lsOut').hidden = !(st.notes.length || st.mode); };
 
       // ---------- 存檔：localStorage，key＝影片 ID；只存音符、修改、鎖定把位、A-B、對照表，不存聲音 ----------
@@ -1444,11 +1468,11 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
         loadYtApi().then(function () {
           setMode('video');
           const ready = old ? '已載回紀錄；要再抓別段：播到那裡前按〔錄音〕' : '播到要扒的段落前，按〔錄音〕';
-          if (yt) { ytReady = false; yt.cueVideoById({ videoId: v.id, startSeconds: v.start }); ytReady = true; recMsg(ready); return; }
+          if (yt) { ytReady = false; yt.cueVideoById({ videoId: v.id, startSeconds: v.start }); ytReady = true; applyVol(); recMsg(ready); return; }
           yt = new YT.Player('lsYtPlayer', {
             videoId: v.id, playerVars: { playsinline: 1, start: v.start, rel: 0 },
             events: {
-              onReady: function () { ytReady = true; recMsg(ready); },
+              onReady: function () { ytReady = true; applyVol(); recMsg(ready); },
               onError: function (e) {
                 if (e.data === 101 || e.data === 150 || e.data === 153 || e.data === 100) {
                   setMode(audio.src ? 'audio' : ''); st.ext = true; $('lsYtOpen').hidden = false;
@@ -1600,6 +1624,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
         mr.onstop = function () {
           clearInterval(timer); clearInterval(stimer); if (here) sample();
           tracks.forEach(function (t) { t.stop(); }); rec = null;
+          if (volLock) { volLock = false; applyVol(); }
           $('lsRec').textContent = '錄音'; $('lsRec').classList.remove('ls-recing');
           if (!chunks.length) { recMsg('沒錄到聲音'); return; }
           // 只校正錄 <video> 這條路（實測過）；量到的值不合理（錄不到 1 秒、或超過 0.1 秒）就不校正
@@ -1613,6 +1638,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
           loadBlob(blob, '分頁錄音', map).then(function () { if (!here) keepAudio(blob, '分頁錄音'); });
         };
         tracks.forEach(function (t) { t.addEventListener('ended', stop); });   // 在 Chrome 按「停止共用」也會停
+        if (here && st.mode === 'video') { volLock = true; applyVol(); if (st.mute || st.vol < 100) status('錄音中音量先調回 100%（錄的是這個分頁放出來的聲音，調小會錄到小聲）；錄完自動調回 ' + (st.mute ? '靜音' : st.vol + '%')); }
         if (here && M.paused()) M.play();
         t0 = performance.now(); mr.start(1000);
         if (here) { sample(); stimer = setInterval(sample, 100); }
