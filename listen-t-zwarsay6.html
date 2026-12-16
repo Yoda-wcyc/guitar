@@ -246,7 +246,7 @@
         <button type="button" id="lsDl" disabled>下載這段錄音</button>
       </div>
       <div class="ls-hint">譜上數字＝跳到那裡　卡片：音名＝試聽、時間＝跳到那裡、弦格＝改位置、技法＝改搥勾滑推顫、－＋＝改半音、✕＝刪（✎＝手動改過，重抓不會蓋掉）　整段換把位：先設 A-B 就只移那一段，其他音留在原位（要全部重排按〔弦格全部改回自動〕）　淡色＝把握度低　自動存在這台裝置（有嵌入影片時不存聲音；沒影片時錄音存在這台瀏覽器）</div>
-      <div class="ls-hint">怎麼用：載入影片 → 播到要扒的段落前 → 錄音（選「這個分頁」、勾分享音訊）→ 停止 → 抓音。最長 3 分鐘；中途暫停、拖動都會自動對時。電腦裡的影片或音檔直接按〔載入影片或音檔〕，不用錄音。</div>
+      <div class="ls-hint">怎麼用：載入影片 → 播到要扒的段落前 → 錄音（選「這個分頁」、勾分享音訊）→ 停止 → 抓音。最長 5 分鐘；中途暫停、拖動都會自動對時。電腦裡的影片或音檔直接按〔載入影片或音檔〕，不用錄音。</div>
       <div class="ls-hint">資訊卡出現「⚠ 僅供參考」＝這段主奏可能被樂團蓋住，抓到的音把握度普遍偏低，結果只能當參考；換一段主奏比較清楚的地方，或把音域改成「主奏」再抓一次。</div>
       <div class="ls-hint ls-local" id="lsLocal" hidden>錄音只存在這台電腦的瀏覽器，不會上傳</div>
       <div class="ls-hint">抓得不準時，把檔案放到 G:\電吉他\測試音檔\，方便除錯（存在你自己的電腦，不會上傳）</div>
@@ -1477,7 +1477,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
       const VMAX_SEC = 15 * 60, VMAX_BYTES = 1e9;
       const vTooBig = function (why) {
         status('');
-        recMsg('這支影片' + why + '，沒辦法整支讀進來抓音。影片照樣能播：播到要扒的段落前按〔錄音〕，會直接錄這支影片的聲音（最長 3 分鐘），停止後再按〔抓音〕。');
+        recMsg('這支影片' + why + '，沒辦法整支讀進來抓音。影片照樣能播：播到要扒的段落前按〔錄音〕，會直接錄這支影片的聲音（最長 5 分鐘），停止後再按〔抓音〕。');
       };
       $('lsFileBtn').addEventListener('click', function () { $('lsFile').click(); });
       $('lsFile').addEventListener('change', function () {
@@ -1535,7 +1535,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
           const n = buf.length, mono = new Float32Array(n);
           for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
           st.mono = mono; st.sr = buf.sampleRate; st.dur = buf.duration; st.peaks = null; st.blob = vfile ? null : blob; $('lsDl').disabled = !st.blob;
-          st.ra = 0; st.rb = Math.min(buf.duration, 60);
+          st.ra = 0; st.rb = Math.min(buf.duration, 300);
           if (map) { st.map = squeeze(map.segs, map.W, buf.duration); st.recW = map.W; setMode(st.mode === 'file' ? 'file' : 'video'); }
           else if (vfile) { st.map = [{ r0: 0, r1: buf.duration, v0: 0, k: 1 }]; setMode('file'); }
           else {
@@ -1587,7 +1587,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
       });
       // 錄音後端：拿到含音軌的 MediaStream 之後的那段
       function startRec(ms, here) {
-        const MAX = 180, tracks = ms.getAudioTracks(), mr = new MediaRecorder(new MediaStream(tracks)), chunks = [], samp = [];
+        const MAX = 300, tracks = ms.getAudioTracks(), mr = new MediaRecorder(new MediaStream(tracks)), chunks = [], samp = [];
         let t0 = performance.now(), timer = 0, stimer = 0;
         // 錄音器比 start() 晚一點才真的開始收音，每次不一樣（量到 30–60 ms）。第一塊資料該在開始後整整 1 秒到（mr.start(1000)），晚到多少＝晚開始多少。
         // 16 次實測：這個量跟「抓到的音早了多少」一對一（差 ±3 ms）；onstart 事件也記著，但它飄 ±9 ms，不拿來校正
@@ -1607,7 +1607,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
           if (fileCap && cal.chunk > 0 && cal.chunk < 0.1) { cal.lag = cal.chunk; samp.forEach(function (s) { s.r -= cal.lag; }); }
           const map = here ? { segs: buildMap(samp), W: samp[samp.length - 1].r } : null;
           st.recCal = cal;
-          recMsg(here ? '錄好了（對到影片 ' + map.segs.length + ' 段）；拖曳波形選段落（最多 60 秒），按〔抓音〕' : '錄好了；拖曳波形選段落（最多 60 秒），按〔抓音〕');
+          recMsg(here ? '錄好了（對到影片 ' + map.segs.length + ' 段）；拖曳波形選段落（最多 5 分鐘），按〔抓音〕' : '錄好了；拖曳波形選段落（最多 5 分鐘），按〔抓音〕');
           const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
           if (!here) { st.notes = []; st.all = []; st.tombs = []; st.chords = []; st.chordLab = []; st.pc = []; st.warn = false; st.a = st.b = 0; st.engine = ''; st.bpm = 0; st.cur = -1; st.hasAudio = false; relayout(); }
           loadBlob(blob, '分頁錄音', map).then(function () { if (!here) keepAudio(blob, '分頁錄音'); });
@@ -1784,7 +1784,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
       $('lsGo').addEventListener('click', function () {
         if (st.busy) return;
         if (!st.mono) { status(st.mode === 'file' ? '這支影片沒有整支讀進來：播到要扒的段落前按〔錄音〕，錄好再抓音' : st.notes.length ? '這是載回的紀錄，沒有聲音；要重抓請先錄音' : '先錄音或載入影片／音檔'); return; }
-        if (st.rb - st.ra > 60.05) { status('一次最多 60 秒：把 A-B 設短一點，或在波形上拖曳選小一點'); return; }
+        if (st.rb - st.ra > 300.05) { status('一次最多 5 分鐘：把 A-B 設短一點，或在波形上拖曳選小一點'); return; }
         const iv = vRanges(st.map, st.ra, st.rb);
         if (!iv.length) { status('選的這段影片沒在播（暫停中錄的），換一段'); return; }
         st.busy = true; $('lsGo').disabled = true; status('載入 Basic Pitch 模型…');
