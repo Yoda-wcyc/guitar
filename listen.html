@@ -10,11 +10,12 @@
     :root { color-scheme: dark; --ls-bg: #0b1322; --ls-card: #13203a; --ls-line: #2a3a5c; --ls-fg: #e8edf6; --ls-dim: #a9b6cc; --ls-acc: #f5a623; --ls-acc2: #ffcf70; }
     * { box-sizing: border-box; }
     html, body { margin: 0; background: var(--ls-bg); color: var(--ls-fg); font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif; }
-    .ap-head { display: flex; align-items: center; gap: 16px; max-width: 1100px; margin: 0 auto; padding: 12px 16px 0; }
-    .ap-head h1 { margin: 0; font-size: 20px; color: var(--ls-acc); }
+    .ap-head { display: flex; align-items: center; gap: 16px; max-width: 1400px; margin: 0 auto; padding: 8px 16px 0; }
+    .ap-head h1 { margin: 0; font-size: 20px; line-height: 26px; color: var(--ls-acc); }
     .ap-back { color: var(--ls-dim); text-decoration: none; font-size: 14px; white-space: nowrap; }
     .ap-back:hover, .ap-back:focus-visible { color: var(--ls-acc2); }
-    .ls-tool { position: relative; display: block; max-width: 1100px; margin: 0 auto; padding: 12px 16px 24px; }
+    /* 影片高度：最多視窗高的 55%，再扣掉其他固定高度的區塊（標題、網址列、播放列、六線譜，合計約 330px）→ 影片＋六線譜一個畫面看得完；寬度最多佔 64% */
+    .ls-tool { position: relative; display: block; max-width: 1400px; margin: 0 auto; padding: 8px 16px 24px; --ls-vh: max(150px, min(55vh, calc(100vh - 330px), calc((min(100vw, 1400px) - 32px) * 0.36))); }
     .ls-tool button, .ls-tool select, .ls-tool input { font: inherit; font-size: 14px; }
     .ls-tool button { padding: 7px 12px; border-radius: 6px; border: 1px solid var(--ls-line); background: var(--ls-card); color: var(--ls-fg); cursor: pointer; }
     .ls-tool button:hover { border-color: var(--ls-acc); }
@@ -27,47 +28,65 @@
     .ls-row:first-child { margin-top: 0; }
     .ls-yt { flex: 1 1 220px; min-width: 0; padding: 7px 10px; border: 1px solid var(--ls-line); border-radius: 6px; background: var(--ls-card); color: var(--ls-fg); }
     .ls-msg, .ls-hint, .ls-lab { font-size: 13px; color: var(--ls-dim); }
-    .ls-msg { margin-top: 6px; }
-    .ls-status:empty { display: none; }
+    .ls-msg { line-height: 1.4; }
+    .ls-msg:empty { display: none; }
     .ls-status { color: var(--ls-acc2); }
     .ls-lab { display: inline-flex; align-items: center; gap: 6px; }
-    .ls-stage { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
-    .ls-media { min-width: 0; }
-    .ls-video { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; }
+    .ls-stage { display: flex; gap: 12px; margin-top: 8px; height: var(--ls-vh); }
+    .ls-media { flex: none; min-width: 0; }
+    .ls-media:not(:has(> :not([hidden]))) { display: none; }
+    .ls-video { position: relative; height: var(--ls-vh); width: calc(var(--ls-vh) * 16 / 9); background: #000; border-radius: 8px; overflow: hidden; }
     .ls-video[hidden] { display: none; }
     .ls-video iframe, .ls-video > div, .ls-video video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
     .ls-video video { object-fit: contain; background: #000; }
     .ls-video [hidden] { display: none; }
-    .ls-wave { display: block; width: 100%; height: 96px; margin-top: 8px; background: var(--ls-card); border: 1px solid var(--ls-line); border-radius: 6px; cursor: crosshair; touch-action: pan-y; }
-    .ls-video[hidden] + .ls-wave { height: 220px; margin-top: 0; }
+    .ls-wave { display: block; width: 100%; height: 56px; margin-top: 8px; background: var(--ls-card); border: 1px solid var(--ls-line); border-radius: 6px; cursor: crosshair; touch-action: pan-y; }
     .ls-wave[hidden] { display: none; }
-    .ls-card { min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--ls-card); border: 1px solid var(--ls-line); border-radius: 8px; }
-    .ls-title { font-size: 16px; font-weight: bold; line-height: 1.35; overflow-wrap: anywhere; }
+    /* 沒有影片：影片區縮成一條矮列，放波形當時間軸；資訊卡改成左右兩欄 */
+    .ls-stage.ls-novid { height: 170px; }
+    .ls-novid .ls-media { flex: 1 1 0; }
+    .ls-novid .ls-wave { height: 100%; margin-top: 0; }
+    /* 資訊卡：高度跟影片一樣、固定；字多了在卡片裡自己捲，不撐版面 */
+    .ls-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; background: var(--ls-card); border: 1px solid var(--ls-line); border-radius: 8px; overflow: auto; }
+    .ls-c1, .ls-c2 { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .ls-c2 { flex: 1 1 0; min-height: 0; }
+    .ls-novid .ls-card { flex-direction: row; gap: 14px; }
+    .ls-novid .ls-c1 { flex: 1 1 0; }
+    .ls-msgs { flex: 1 1 0; min-height: 3em; overflow: auto; }
+    .ls-now, .ls-prog, .ls-eng { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+    .ls-title { flex: none; font-size: 16px; font-weight: bold; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ls-title[contenteditable] { cursor: text; border-radius: 4px; outline: none; }
     .ls-title[contenteditable]:hover, .ls-title[contenteditable]:focus { box-shadow: 0 0 0 1px var(--ls-line); }
+    .ls-title[contenteditable]:focus { text-overflow: clip; }
     .ls-local { color: #8fd18f; }
-    .ls-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ls-dim); }
-    .ls-chord { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--ls-line); border-bottom: 1px solid var(--ls-line); }
-    .ls-chord > b { font-size: 44px; line-height: 1.1; color: var(--ls-acc); overflow-wrap: anywhere; }
+    .ls-sub { flex: none; min-height: 17px; display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ls-dim); }
+    .ls-chord { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; height: 62px; overflow: hidden; padding: 6px 0; border-top: 1px solid var(--ls-line); border-bottom: 1px solid var(--ls-line); }
+    .ls-chord > b { font-size: 44px; line-height: 1.1; color: var(--ls-acc); white-space: nowrap; }
     .ls-chord span { font-size: 14px; color: var(--ls-dim); }
     .ls-chord span b { font-size: 20px; color: var(--ls-fg); }
-    .ls-now { font: bold 18px Consolas, Menlo, monospace; color: var(--ls-fg); }
+    .ls-now { font: bold 18px/22px Consolas, Menlo, monospace; color: var(--ls-fg); }
     .ls-now .m { color: var(--ls-acc); }
-    .ls-prog { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font: 14px Consolas, Menlo, monospace; color: var(--ls-dim); }
-    .ls-eng { font-size: 12px; color: var(--ls-dim); }
-    .ls-eng:empty { display: none; }
+    .ls-prog { display: flex; justify-content: space-between; gap: 8px; font: 14px/18px Consolas, Menlo, monospace; color: var(--ls-dim); }
+    .ls-eng { font-size: 12px; line-height: 20px; height: 20px; color: var(--ls-dim); }
+    /* 「可能被樂團蓋住」：資訊卡裡一個小標記，位置預留，出現、消失都不動版面 */
+    .ls-tool .ls-warn { margin-left: 8px; padding: 0 6px; border: 1px solid #e0a030; border-radius: 4px; background: #2a2110; color: #ffcf70; font-size: 12px; line-height: 16px; }
+    .ls-warn[hidden] { display: none; }
     .ls-seg { display: inline-flex; }
     .ls-seg button { border-radius: 0; margin: 0 -1px 0 0; }
     .ls-seg button:first-child { border-radius: 6px 0 0 6px; }
     .ls-seg button:last-child { border-radius: 0 6px 6px 0; }
     .ls-tool .ls-seg button.active { background: var(--ls-acc); border-color: var(--ls-acc); color: #1a1205; }
-    .ls-out { margin-top: 12px; }
+    .ls-ctrl { margin-top: 8px; }
+    .ls-ctrl .ls-row { flex-wrap: nowrap; }
+    .ls-ctrl .ls-row > * { flex: none; }
+    .ls-sel { min-width: 12.5em; white-space: nowrap; }
+    .ls-out[hidden], .ls-ctrl[hidden] { display: none; }
     /* 六線譜：左邊弦名固定，右邊可左右捲 */
-    .ls-tabbox { display: flex; background: #070d18; border: 1px solid var(--ls-line); border-radius: 8px; overflow: hidden; }
-    .ls-tabbox[hidden] { display: none; }
-    .ls-strs, .ls-tab { margin: 0; padding: 10px 0; font: 15px/1.4 Consolas, Menlo, 'Courier New', monospace; }
+    .ls-tabbox { margin-top: 8px; display: flex; background: #070d18; border: 1px solid var(--ls-line); border-radius: 8px; overflow: hidden; }
+    /* 高度固定＝和弦列＋六條弦；捲軸一直在，有沒有音、有沒有和弦都不跳 */
+    .ls-strs, .ls-tab { margin: 0; padding: 6px 0; min-height: calc(9.8em + 12px); font: 15px/1.4 Consolas, Menlo, 'Courier New', monospace; }
     .ls-strs { flex: none; padding-left: 10px; color: var(--ls-acc2); background: #070d18; border-right: 1px solid var(--ls-line); }
-    .ls-tabwrap { position: relative; flex: 1 1 auto; min-width: 0; overflow-x: auto; scroll-behavior: smooth; }
+    .ls-tabwrap { position: relative; flex: 1 1 auto; min-width: 0; overflow-x: scroll; overflow-y: hidden; scrollbar-width: thin; scroll-behavior: smooth; }
     .ls-tab { padding-right: 12px; width: max-content; color: #8fa3c4; }
     .ls-tn { cursor: pointer; color: var(--ls-fg); font-weight: bold; border-radius: 3px; }
     .ls-tn:hover { outline: 1px solid var(--ls-acc); }
@@ -77,10 +96,11 @@
     .ls-lk { color: #7ee0ff; font-weight: bold; }
     .ls-hint { margin-top: 6px; line-height: 1.5; }
     /* 音高線：高度固定，不撐版面 */
-    .ls-pitch { display: block; width: 100%; height: 150px; margin-bottom: 8px; background: #070d18; border: 1px solid var(--ls-line); border-radius: 8px; cursor: pointer; }
-    .ls-warn { margin-bottom: 8px; padding: 6px 10px; border: 1px solid #e0a030; border-radius: 6px; background: #2a2110; color: #ffcf70; font-size: 14px; }
-    .ls-warn[hidden] { display: none; }
-    .ls-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; font-size: 12px; color: var(--ls-dim); }
+    .ls-pitch { display: block; width: 100%; height: 150px; margin-top: 8px; background: #070d18; border: 1px solid var(--ls-line); border-radius: 8px; cursor: pointer; }
+    /* 收合區：圖例、修譜工具、抓音方式、說明、音卡 */
+    .ls-more { margin-top: 10px; border-top: 1px solid var(--ls-line); }
+    .ls-more > summary { padding: 8px 0; cursor: pointer; font-size: 14px; color: var(--ls-acc2); }
+    .ls-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 2px; font-size: 12px; color: var(--ls-dim); }
     .ls-legend code { font: bold 13px Consolas, Menlo, monospace; color: var(--ls-fg); }
     .ls-tn.ls-low { opacity: 0.4; }
     .ls-note.ls-low { opacity: 0.5; }
@@ -89,6 +109,9 @@
     .ls-tool .ls-tk.on { color: #7ee0ff; font: bold 13px Consolas, Menlo, monospace; }
     .ls-tool .ls-tk:hover { background: #1c2c4d; color: var(--ls-fg); }
     /* 技法選單：浮在卡片下面 */
+    .ls-edit { position: absolute; z-index: 4; }
+    .ls-edit[hidden] { display: none; }
+    .ls-edit .ls-note { box-shadow: 0 6px 20px rgba(0,0,0,0.5); border-color: var(--ls-acc); }
     .ls-tech { position: absolute; z-index: 5; width: max-content; max-width: 100%; padding: 8px 10px; background: #0f1a30; border: 1px solid var(--ls-acc); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
     .ls-tech[hidden] { display: none; }
     .ls-tm-h { font-size: 13px; color: var(--ls-acc2); margin-bottom: 4px; }
@@ -112,18 +135,32 @@
     .ls-tool .ls-ed button:hover { background: #1c2c4d; color: var(--ls-fg); }
     .ls-microw { margin-top: 14px; }
     .ls-mic { font: bold 18px Consolas, Menlo, monospace; color: var(--ls-acc); }
-    /* 手機：直放、橫放都上下排（影片 → 資訊卡 → 譜） */
-    @media (max-width: 760px), (max-height: 500px) {
-      .ls-tool { padding: 10px 12px 20px; }
-      .ls-stage { grid-template-columns: minmax(0, 1fr); }
+    /* 手機直放：上下排（影片 → 資訊卡 → 播放列 → 譜 → 音高線 → 收合區）；影片滿寬 */
+    @media (max-width: 760px) {
+      .ls-tool { padding: 8px 12px 20px; }
+      .ls-stage, .ls-stage.ls-novid { flex-direction: column; height: auto; }
+      .ls-media { flex: none; }
+      .ls-video { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+      .ls-novid .ls-media { flex: none; }
+      .ls-novid .ls-wave { height: 120px; }
+      .ls-card, .ls-novid .ls-card { flex: none; flex-direction: column; gap: 6px; overflow: visible; }
+      .ls-c2 { flex: none; }
+      .ls-msgs { flex: none; height: 4.2em; }
+      .ls-ctrl .ls-row { flex-wrap: wrap; }
+      .ls-sel { min-width: 0; }
+      .ls-sel:empty { display: none; }
       .ls-chord > b { font-size: 36px; }
       .ls-strs, .ls-tab { font-size: 13px; }
-      .ls-video[hidden] + .ls-wave { height: 140px; }
       .ls-pitch { height: 120px; }
       .ls-tm-r > span { width: 100%; }
     }
-    @media (max-height: 500px) {
-      .ls-video { width: min(100%, calc(72vh * 16 / 9)); margin: 0 auto; }
+    /* 矮視窗（橫放手機）：影片在左、資訊卡在右（兩欄）、譜緊接在下面 */
+    @media (max-height: 560px) and (min-width: 761px) {
+      .ls-card { flex-direction: row; gap: 14px; }
+      .ls-c1 { flex: 1 1 0; }
+      .ls-ctrl .ls-row { flex-wrap: wrap; }
+      .ls-strs, .ls-tab { font-size: 13px; }
+      .ls-pitch { height: 120px; }
     }
   </style>
 </head>
@@ -141,21 +178,23 @@
       <input type="file" id="lsFile" accept="audio/*,video/*,.mp3,.m4a,.wav,.ogg,.mp4,.m4v,.webm,.mov,.mkv" hidden>
       <button type="button" id="lsYtOpen" hidden>新分頁開影片</button>
     </div>
-    <div class="ls-msg" id="lsRecSt" role="status">載入影片 → 播到要扒的段落前 → 錄音（選「這個分頁」、勾分享音訊）→ 停止 → 抓音。最長 3 分鐘；中途暫停、拖動都會自動對時。</div>
-    <div class="ls-msg ls-status" id="lsStatus" role="status"></div>
-    <div class="ls-msg ls-local" id="lsLocal" hidden>錄音只存在這台電腦的瀏覽器，不會上傳</div>
-    <div class="ls-stage">
-      <div class="ls-media">
+    <div class="ls-stage ls-novid" id="lsStage">
+      <div class="ls-media" id="lsMedia">
         <div class="ls-video" id="lsVideo" hidden><div id="lsYtPlayer"></div><video id="lsFileVid" playsinline preload="auto" hidden></video></div>
         <canvas id="lsWave" class="ls-wave" aria-label="波形：拖曳選抓音範圍，點一下跳到該處" hidden></canvas>
       </div>
       <div class="ls-card" id="lsCard">
-        <div class="ls-title" id="lsTitle" contenteditable="true" spellcheck="false" title="點一下可以改曲名">還沒載入</div>
-        <div class="ls-sub"><span id="lsArtist"></span><span id="lsBpm"></span></div>
-        <div class="ls-chord"><b id="lsChord">—</b><span>下一個 <b id="lsNext">—</b></span></div>
-        <div class="ls-now" id="lsNow">—</div>
-        <div class="ls-prog"><span id="lsTime">00:00／00:00</span><span id="lsAB"></span></div>
-        <div class="ls-eng" id="lsEngine"></div>
+        <div class="ls-c1">
+          <div class="ls-title" id="lsTitle" contenteditable="true" spellcheck="false" title="點一下可以改曲名">還沒載入</div>
+          <div class="ls-sub"><span id="lsArtist"></span><span id="lsBpm"></span></div>
+          <div class="ls-chord"><b id="lsChord">—</b><span>下一個 <b id="lsNext">—</b></span></div>
+        </div>
+        <div class="ls-c2">
+          <div class="ls-now" id="lsNow">—</div>
+          <div class="ls-prog"><span id="lsTime">00:00／00:00</span><span id="lsAB"></span></div>
+          <div class="ls-eng"><span id="lsEngine"></span><button type="button" id="lsWarn" class="ls-warn" title="這段主奏可能被樂團蓋住，結果僅供參考（點一下看說明）" hidden>⚠ 僅供參考</button></div>
+          <div class="ls-msgs"><div class="ls-msg" id="lsRecSt" role="status">貼網址按〔載入影片〕，或按〔載入影片或音檔〕；步驟在最下面的「修譜工具與說明」</div><div class="ls-msg ls-status" id="lsStatus" role="status"></div></div>
+        </div>
       </div>
     </div>
     <div class="ls-ctrl" id="lsCtrl" hidden>
@@ -165,24 +204,20 @@
         <label class="ls-lab"><input type="checkbox" id="lsLoop" checked> A-B 重複</label>
         <button type="button" id="lsSetA">設 A</button>
         <button type="button" id="lsSetB">設 B</button>
-        <span class="ls-lab" id="lsSel"></span>
+        <span class="ls-lab ls-sel" id="lsSel"></span>
         <button type="button" id="lsGo" class="ls-go">抓音</button>
-        <button type="button" id="lsDl" disabled>下載這段錄音</button>
       </div>
-      <div class="ls-row">
-        <label class="ls-lab">抓音方式 <select id="lsEng"><option value="v2">新引擎（音高線＋技法）</option><option value="bp">舊版（只抓音符、取最高音）</option></select></label>
-        <label class="ls-lab">音域 <select id="lsRange"><option value="55">主奏 G3–E6</option><option value="40">全音域 E2–E6</option></select></label>
-        <span class="ls-lab">換了要再按一次〔抓音〕才會重算；手動改過的音不會被蓋掉</span>
-      </div>
-      <div class="ls-hint">抓得不準時，把檔案放到 G:\電吉他\測試音檔\，方便除錯（存在你自己的電腦，不會上傳）</div>
     </div>
     <div class="ls-out" id="lsOut" hidden>
-      <div class="ls-warn" id="lsWarn" role="status" hidden>這段主奏可能被樂團蓋住，結果僅供參考</div>
-      <canvas id="lsPitch" class="ls-pitch" aria-label="音高線：藍線是實際音高（推弦會爬升、顫音會抖），橘色橫條是抓到的音，紅線是播放位置；點一下跳到那裡"></canvas>
-      <div class="ls-tabbox" id="lsTabBox" hidden>
+      <div class="ls-tabbox" id="lsTabBox">
         <pre class="ls-strs" id="lsStrs" aria-hidden="true"></pre>
         <div class="ls-tabwrap" id="lsTabWrap"><pre class="ls-tab" id="lsTab"></pre></div>
       </div>
+      <canvas id="lsPitch" class="ls-pitch" aria-label="音高線：藍線是實際音高（推弦會爬升、顫音會抖），橘色橫條是抓到的音，紅線是播放位置；點一下跳到那裡"></canvas>
+      <div id="lsWaveSlot"></div>
+    </div>
+    <details class="ls-more" id="lsMore">
+      <summary>修譜工具與說明</summary>
       <div class="ls-legend" id="lsLegend"><b>圖例</b><span><code>5h7</code> 搥弦</span><span><code>7p5</code> 勾弦</span><span><code>5/9</code> 滑上</span><span><code>9\5</code> 滑下</span><span><code>7b9</code> 推弦（7 格推到 9 格的音）</span><span><code>7b9r7</code> 推上去再放回</span><span><code>7pb9</code> 先推好再彈</span><span><code>7~</code> 顫音</span></div>
       <div class="ls-row">
         <label class="ls-lab">鎖定把位 <select id="lsLock"><option value="0">不鎖</option></select></label>
@@ -204,9 +239,20 @@
         <button type="button" id="lsAdd">＋ 在目前位置加音</button>
         <button type="button" id="lsForget" disabled>清掉這首的紀錄</button>
       </div>
+      <div class="ls-row">
+        <label class="ls-lab">抓音方式 <select id="lsEng"><option value="v2">新引擎（音高線＋技法）</option><option value="bp">舊版（只抓音符、取最高音）</option></select></label>
+        <label class="ls-lab">音域 <select id="lsRange"><option value="55">主奏 G3–E6</option><option value="40">全音域 E2–E6</option></select></label>
+        <span class="ls-lab">換了要再按一次〔抓音〕才會重算；手動改過的音不會被蓋掉</span>
+        <button type="button" id="lsDl" disabled>下載這段錄音</button>
+      </div>
       <div class="ls-hint">譜上數字＝跳到那裡　卡片：音名＝試聽、時間＝跳到那裡、弦格＝改位置、技法＝改搥勾滑推顫、－＋＝改半音、✕＝刪（✎＝手動改過，重抓不會蓋掉）　整段換把位：先設 A-B 就只移那一段，其他音留在原位（要全部重排按〔弦格全部改回自動〕）　淡色＝把握度低　自動存在這台裝置（有嵌入影片時不存聲音；沒影片時錄音存在這台瀏覽器）</div>
+      <div class="ls-hint">怎麼用：載入影片 → 播到要扒的段落前 → 錄音（選「這個分頁」、勾分享音訊）→ 停止 → 抓音。最長 3 分鐘；中途暫停、拖動都會自動對時。電腦裡的影片或音檔直接按〔載入影片或音檔〕，不用錄音。</div>
+      <div class="ls-hint">資訊卡出現「⚠ 僅供參考」＝這段主奏可能被樂團蓋住，抓到的音把握度普遍偏低，結果只能當參考；換一段主奏比較清楚的地方，或把音域改成「主奏」再抓一次。</div>
+      <div class="ls-hint ls-local" id="lsLocal" hidden>錄音只存在這台電腦的瀏覽器，不會上傳</div>
+      <div class="ls-hint">抓得不準時，把檔案放到 G:\電吉他\測試音檔\，方便除錯（存在你自己的電腦，不會上傳）</div>
       <div class="ls-notes" id="lsNotes"></div>
-    </div>
+    </details>
+    <div class="ls-edit" id="lsEdit" role="dialog" aria-label="改這個音" hidden></div>
     <div class="ls-tech" id="lsTech" role="dialog" aria-label="改技法" hidden></div>
     <div class="ls-row ls-microw">
       <button type="button" id="lsMic">麥克風對音</button>
@@ -1252,12 +1298,16 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
       };
       function setMode(m) {
         st.mode = m;
-        $('lsVideo').hidden = m !== 'video' && m !== 'file';
+        const nv = m !== 'video' && m !== 'file';
+        $('lsVideo').hidden = nv;
+        // 沒影片：影片區縮成矮列，波形留在上面當時間軸；有影片：波形搬到音高線下面
+        $('lsStage').classList.toggle('ls-novid', nv); (nv ? $('lsMedia') : $('lsWaveSlot')).appendChild($('lsWave'));
         $('lsYtPlayer').hidden = m === 'file'; vid.hidden = m !== 'file';
         if (m !== 'video' && ytReady) yt.pauseVideo();
         if (m !== 'audio') audio.pause();
         if (m !== 'file') vid.pause();
         $('lsCtrl').hidden = !m;
+        if (m && /^貼網址/.test($('lsRecSt').textContent)) recMsg('');   // 一開始的提示：載入東西後就收掉
         $('lsLocal').hidden = !(m === 'audio' && st.hasAudio);
         showOut();
       }
@@ -1792,39 +1842,42 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
         if (!n.man) st.tombs.push({ t: n.t, midi: n.midi });
         st.notes.splice(i, 1); st.cur = -1; edited();
       }
-      // 卡片：音名＝試聽、時間＝跳到那裡、弦格選單＝改位置、－＋＝改半音、✕＝刪；六線譜數字＝跳到那裡
+      // 一張音卡：音名＝試聽、時間＝跳到那裡、弦格選單＝改位置、技法、－＋＝改半音、✕＝刪（收合區的清單和點譜跳出來的那張共用）
+      function noteCard(n, i) {
+        const p = st.path[i], man = !!(n.pos || n.man || n.tman), cardEl = document.createElement('div'), hd = document.createElement('div'), ed = document.createElement('div');
+        const b = document.createElement('button'), sk = document.createElement('button'), sel = document.createElement('select'), tk = document.createElement('button');
+        cardEl.className = 'ls-note' + (man ? ' ls-manual' : '') + (isLow(n, st.thr) ? ' ls-low' : '');
+        // 技法：有就顯示譜上的寫法（h7、7b9r7~），點了開選單
+        tk.type = 'button'; tk.className = 'ls-tk' + (hasTech(n) ? ' on' : ''); tk.textContent = hasTech(n) ? art(n) + (p ? token(n, p) : '?') : '技法';
+        tk.title = '改技法' + (hasTech(n) ? '（現在：' + techZh(n, p) + '）' : ''); tk.setAttribute('aria-label', n.name + ' 改技法');
+        tk.addEventListener('click', function () { if (tmNote === n) tmClose(); else { tmNote = n; tmDraw(); } });
+        hd.className = 'ls-nh'; ed.className = 'ls-ed';
+        b.type = 'button'; b.className = 'ls-play'; b.textContent = n.name; b.title = '試聽';
+        b.addEventListener('click', function () { play(n.midi); });
+        sk.type = 'button'; sk.className = 'ls-seek'; sk.textContent = clock1(n.t) + ' · ' + Math.round(n.dur * 1000) + 'ms'; sk.title = '跳到這裡';
+        sk.addEventListener('click', function () { M.seek(n.t); });
+        sel.className = 'ls-pos'; sel.dataset.i = i; sel.setAttribute('aria-label', n.name + ' 的弦和格');
+        const ps = positions(n.midi);
+        if (!ps.length) { sel.add(new Option('超出 22 格', '')); sel.disabled = true; }
+        else {
+          sel.add(new Option(p && !n.pos ? posTxt(p) + '（自動）' : '自動', ''));
+          ps.forEach(function (q) { sel.add(new Option((n.pos && p && q.s === p.s ? '✎ ' : '') + posTxt(q), q.s + '-' + q.f)); });
+          sel.value = n.pos && p ? p.s + '-' + p.f : '';
+        }
+        sel.addEventListener('change', function () { const v = sel.value.split('-'); n.pos = sel.value ? { s: +v[0], f: +v[1] } : undefined; n.hold = undefined; edited(); });
+        [['－', '降半音', function () { setPitch(n, -1); }], ['＋', '升半音', function () { setPitch(n, 1); }], ['✕', '刪掉這個音', function () { delNote(st.notes.indexOf(n)); }]].forEach(function (d) {
+          const x = document.createElement('button'); x.type = 'button'; x.textContent = d[0]; x.title = d[1]; x.setAttribute('aria-label', n.name + ' ' + d[1]); x.addEventListener('click', d[2]); ed.appendChild(x);
+        });
+        hd.appendChild(b); hd.appendChild(sk); cardEl.appendChild(hd); cardEl.appendChild(sel); cardEl.appendChild(tk); cardEl.appendChild(ed);
+        return cardEl;
+      }
+      // 六線譜數字：點一下＝跳到那裡＋跳出那個音的卡片
       function render() {
         const list = $('lsNotes'), tab = $('lsTab'), strs = $('lsStrs');
         showOut();
         list.textContent = ''; tab.textContent = ''; strs.textContent = '';
-        st.view.forEach(function (n, i) {
-          const p = st.path[i], man = !!(n.pos || n.man || n.tman), cardEl = document.createElement('div'), hd = document.createElement('div'), ed = document.createElement('div');
-          const b = document.createElement('button'), sk = document.createElement('button'), sel = document.createElement('select'), tk = document.createElement('button');
-          cardEl.className = 'ls-note' + (man ? ' ls-manual' : '') + (isLow(n, st.thr) ? ' ls-low' : '');
-          // 技法：有就顯示譜上的寫法（h7、7b9r7~），點了開選單
-          tk.type = 'button'; tk.className = 'ls-tk' + (hasTech(n) ? ' on' : ''); tk.textContent = hasTech(n) ? art(n) + (p ? token(n, p) : '?') : '技法';
-          tk.title = '改技法' + (hasTech(n) ? '（現在：' + techZh(n, p) + '）' : ''); tk.setAttribute('aria-label', n.name + ' 改技法');
-          tk.addEventListener('click', function () { if (tmNote === n) tmClose(); else { tmNote = n; tmDraw(); } });
-          hd.className = 'ls-nh'; ed.className = 'ls-ed';
-          b.type = 'button'; b.className = 'ls-play'; b.textContent = n.name; b.title = '試聽';
-          b.addEventListener('click', function () { play(n.midi); });
-          sk.type = 'button'; sk.className = 'ls-seek'; sk.textContent = clock1(n.t) + ' · ' + Math.round(n.dur * 1000) + 'ms'; sk.title = '跳到這裡';
-          sk.addEventListener('click', function () { M.seek(n.t); });
-          sel.className = 'ls-pos'; sel.dataset.i = i; sel.setAttribute('aria-label', n.name + ' 的弦和格');
-          const ps = positions(n.midi);
-          if (!ps.length) { sel.add(new Option('超出 22 格', '')); sel.disabled = true; }
-          else {
-            sel.add(new Option(p && !n.pos ? posTxt(p) + '（自動）' : '自動', ''));
-            ps.forEach(function (q) { sel.add(new Option((n.pos && p && q.s === p.s ? '✎ ' : '') + posTxt(q), q.s + '-' + q.f)); });
-            sel.value = n.pos && p ? p.s + '-' + p.f : '';
-          }
-          sel.addEventListener('change', function () { const v = sel.value.split('-'); n.pos = sel.value ? { s: +v[0], f: +v[1] } : undefined; n.hold = undefined; edited(); });
-          [['－', '降半音', function () { setPitch(n, -1); }], ['＋', '升半音', function () { setPitch(n, 1); }], ['✕', '刪掉這個音', function () { delNote(st.notes.indexOf(n)); }]].forEach(function (d) {
-            const x = document.createElement('button'); x.type = 'button'; x.textContent = d[0]; x.title = d[1]; x.setAttribute('aria-label', n.name + ' ' + d[1]); x.addEventListener('click', d[2]); ed.appendChild(x);
-          });
-          hd.appendChild(b); hd.appendChild(sk); cardEl.appendChild(hd); cardEl.appendChild(sel); cardEl.appendChild(tk); cardEl.appendChild(ed);
-          list.appendChild(cardEl);
-        });
+        // 收合區關著就不建整排音卡（幾百個音時省時間）；打開時再建
+        if ($('lsMore').open) st.view.forEach(function (n, i) { list.appendChild(noteCard(n, i)); });
         // 譜：弦名在左邊固定一欄，右邊整條一行可捲；和弦名在上方；複製時每 16 個音換行
         tabCells(st.path, Math.max(1, st.path.length), st.view.map(function (n) { return n.midi; }), st.chordLab, st.view).forEach(function (row, r) {
           if (r) { tab.appendChild(document.createTextNode('\n')); strs.appendChild(document.createTextNode('\n')); }
@@ -1840,17 +1893,19 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
             tab.appendChild(s);
           });
         });
-        $('lsTabBox').hidden = !st.view.length;
+        // 還沒有音：先畫空的六條弦（位置預留，抓完音譜不會把下面的東西往下推）
+        if (!st.view.length) { strs.textContent = '\n' + SLBL.map(function (x) { return x + '|'; }).join('\n'); tab.textContent = st.mono ? ' 設好 A-B（或在波形上拖曳選一段），按〔抓音〕' : ''; }
         $('lsAuto').disabled = !st.notes.some(function (n) { return n.pos || n.hold; });
         $('lsWarn').hidden = !st.warn;
         const cur = st.cur; st.cur = -2; highlight(cur); card(); shiftLab();
+        if (edNote) edDraw();
         if (tmNote) tmDraw();
       }
       // ---------- 技法選單：點卡片上的〔技法〕→ 一鍵改；改過的音標 ✎（tman），重抓、換抓音方式都不會蓋掉 ----------
       const tm = $('lsTech'); let tmNote = null;
       function tmClose() { tm.hidden = true; tmNote = null; }
       function tmDraw() {
-        const n = tmNote, i = st.view.indexOf(n), card0 = document.querySelectorAll('#lsNotes .ls-note')[i];
+        const n = tmNote, i = st.view.indexOf(n), card0 = edNote === n && !ed.hidden ? ed.firstChild : document.querySelectorAll('#lsNotes .ls-note')[i];
         if (!n || i < 0 || !card0) { tmClose(); return; }
         const p = st.path[i], cur = n.prebend || n.bend || 0;
         const set = function (fn) { return function () { fn(); n.tman = true; n.hold = undefined; edited(); }; };
@@ -1873,8 +1928,28 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
         const tool = $('lsTool').getBoundingClientRect(), c = card0.getBoundingClientRect();
         tm.style.left = Math.max(0, Math.min(c.left - tool.left, tool.width - tm.offsetWidth)) + 'px'; tm.style.top = (c.bottom - tool.top + 4) + 'px';
       }
-      document.addEventListener('pointerdown', function (e) { if (tmNote && !tm.contains(e.target) && !(e.target.closest && e.target.closest('.ls-tk'))) tmClose(); });
-      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && tmNote) tmClose(); });
+      // ---------- 點譜上的音：跳出那個音的卡片（試聽、改弦格、技法、±半音、刪），不用打開收合區 ----------
+      const ed = $('lsEdit'); let edNote = null;
+      function edClose() { ed.hidden = true; edNote = null; }
+      function edDraw() {
+        const i = st.view.indexOf(edNote), s = document.querySelector('#lsTab .ls-tn[data-i="' + i + '"]');
+        if (i < 0 || !s) { edClose(); return; }
+        ed.textContent = ''; ed.appendChild(noteCard(edNote, i)); ed.hidden = false;
+        const tool = $('lsTool').getBoundingClientRect(), r = s.getBoundingClientRect(), box = $('lsTabBox').getBoundingClientRect();
+        ed.style.left = Math.max(0, Math.min(Math.max(r.left, box.left) - tool.left, tool.width - ed.offsetWidth)) + 'px'; ed.style.top = (box.bottom - tool.top + 4) + 'px';
+      }
+      document.addEventListener('pointerdown', function (e) {
+        const on = function (q) { return e.target.closest && e.target.closest(q); };
+        if (tmNote && !tm.contains(e.target) && !on('.ls-tk')) tmClose();
+        if (edNote && !ed.contains(e.target) && !tm.contains(e.target) && !on('.ls-tn')) edClose();
+      });
+      document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; if (tmNote) tmClose(); else if (edNote) edClose(); });
+      // 「⚠ 僅供參考」：點一下在狀態列寫完整說明
+      $('lsWarn').addEventListener('click', function () { status('這段主奏可能被樂團蓋住，結果僅供參考：抓到的音把握度普遍偏低。換一段主奏比較清楚的地方，或把音域改成「主奏」再抓一次'); });
+      // 收合區開或關記在這台裝置；打開時才建音卡
+      const MORE = 'gtListen:more';
+      try { $('lsMore').open = localStorage.getItem(MORE) === '1'; } catch (e) { }
+      $('lsMore').addEventListener('toggle', function () { try { localStorage.setItem(MORE, this.open ? '1' : '0'); } catch (e) { } render(); });
       // ---------- 整段換把位：A-B 裡的音（沒設 A-B＝全部）整段移一條弦，結果存成手動弦格 ----------
       const selIdx = function () { const o = []; st.view.forEach(function (n, i) { if (!(st.b > st.a) || (n.t >= st.a - 0.02 && n.t < st.b)) o.push(i); }); return o; };
       function shiftLab() { const k = selIdx().length; $('lsShiftN').textContent = (st.b > st.a ? 'A-B 這段 ' : '全部 ') + k + ' 個音'; $('lsShiftDn').disabled = $('lsShiftUp').disabled = !k; }
@@ -1948,8 +2023,10 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
       pcv.addEventListener('click', function (e) { if (!st.pv || !M.ok()) return; const r = pcv.getBoundingClientRect(); M.seek(st.pv.t0 + (e.clientX - r.left) / r.width * (st.pv.t1 - st.pv.t0)); });
       (function loop() { if (M.ok() && !M.paused()) drawPitch(); requestAnimationFrame(loop); })();
       $('lsTab').addEventListener('click', function (e) {
-        const s = e.target.closest('.ls-tn');
-        if (s && st.view[+s.dataset.i]) M.seek(st.view[+s.dataset.i].t);
+        const s = e.target.closest('.ls-tn'), n = s && st.view[+s.dataset.i];
+        if (!n) return;
+        M.seek(n.t);
+        if (edNote === n) edClose(); else { tmClose(); edNote = n; edDraw(); }
       });
       for (let f = 1; f <= 18; f++) $('lsLock').add(new Option(f + '–' + (f + 4) + ' 格', f));
       for (let m = LO; m <= HI; m++) $('lsAddPitch').add(new Option(noteName(m), m));
