@@ -265,7 +265,7 @@
       <span class="ls-mic" id="lsMicOut" aria-live="polite"></span>
     </div>
   </main>
-  <script>
+  <script id="lsEngineSrc">
 (function () {
 'use strict';
 // 吉他聽音扒譜引擎 v2：聲音 → 連續音高線 → 帶技法的音符 → 六線譜文字
@@ -1186,7 +1186,8 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
       function dedupe(ns) {
         const out = [];
         ns.slice().sort(function (a, b) { return a.t - b.t; }).forEach(function (n) {
-          if (!out.some(function (o) { return o.midi === n.midi && Math.abs(o.t - n.t) < 0.06; })) out.push(n);
+          for (let k = out.length - 1; k >= 0 && n.t - out[k].t < 0.06; k--) if (out[k].midi === n.midi) return;   // 已照時間排好，只往回看 60 ms 內的
+          out.push(n);
         });
         return out;
       }
@@ -1250,7 +1251,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
       }
 
       // Basic Pitch 參數（測試會調）：onset／frame 門檻、最短音長（格，1 格≈11.6 ms）
-      const bpOpt = { onset: 0.5, frame: 0.3, minLen: 5 };
+      const bpOpt = { onset: 0.5, frame: 0.3, minLen: 5, chunk: 1720 };   // chunk＝轉音符事件時一段幾格（1720 格＝20 秒）
       const core = { ytUrl: ytUrl, ytId: ytId, chords: chords, chordLabels: chordLabels, nameChord: nameChord, bpmOf: bpmOf, beatPhase: beatPhase, noteName: noteName, midiFreq: midiFreq,
         decimate: decimate, track: track, segment: segment, analyze: analyze, positions: positions, bestPath: bestPath, tabCells: tabCells, tabText: tabText,
         token: token, techZh: techZh, contourPieces: contourPieces, contourCut: contourCut, contourAt: contourAt, shiftRange: shiftRange, isLow: isLow, packNote: packNote, unpackNote: unpackNote, packPc: packPc, unpackPc: unpackPc, REC_V: REC_V,
@@ -1629,7 +1630,9 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
           if (!chunks.length) { recMsg('沒錄到聲音'); return; }
           // 只校正錄 <video> 這條路（實測過）；量到的值不合理（錄不到 1 秒、或超過 0.1 秒）就不校正
           // shortcut: 校正後這台機器還剩固定約 −24 ms（聲音管線的緩衝，換機器可能不同），沒有寫死常數去扣；錄分頁（getDisplayMedia）的延遲沒辦法在無頭瀏覽器量，沒有校正
-          if (fileCap && cal.chunk > 0 && cal.chunk < 0.1) { cal.lag = cal.chunk; samp.forEach(function (s) { s.r -= cal.lag; }); }
+          // 第一塊資料是跟著編碼器的封包到的（Chrome 的 Opus 一包 60 ms）：啟動延遲剛好卡在封包邊界時會晚一整包到，量到的值多 60 ms。這時它會比 onstart 事件還晚（正常是早 30–40 ms）→ 扣回一包
+          // shortcut: 60 ms 是 Chrome 錄音器現在的封包長度（實測：卡邊界那次量到 57 ms、沒扣的偏移卻跟平常一樣），換瀏覽器或改版後要重量
+          if (fileCap && cal.chunk > 0 && cal.chunk < 0.1) { cal.lag = cal.start != null && cal.chunk > cal.start ? cal.chunk - 0.06 : cal.chunk; samp.forEach(function (s) { s.r -= cal.lag; }); }
           const map = here ? { segs: buildMap(samp), W: samp[samp.length - 1].r } : null;
           st.recCal = cal;
           recMsg(here ? '錄好了（對到影片 ' + map.segs.length + ' 段）；拖曳波形選段落（最多 5 分鐘），按〔抓音〕' : '錄好了；拖曳波形選段落（最多 5 分鐘），按〔抓音〕');
@@ -1798,13 +1801,40 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
           return oc.startRendering().then(function (r) {
             const y = r.getChannelData(0), F = [], O = [], C = [];
             status('抓音中（Basic Pitch）…');
-            return B.inst.evaluateModel(y, function (f, o, c) { F.push.apply(F, f); O.push.apply(O, o); C.push.apply(C, c); }, function (p) { status('抓音中（Basic Pitch）' + Math.round(p * 100) + '%'); }).then(function () {
+            return B.inst.evaluateModel(y, function (f, o, c) { F.push.apply(F, f); O.push.apply(O, o); C.push.apply(C, c); }, function (p) { status('抓音中（Basic Pitch）' + Math.round(p * 100) + '%'); }).then(async function () {
               const flat = function (A, w) { const o = new Float32Array(A.length * w); for (let i = 0; i < A.length; i++) o.set(A[i], i * w); return o; };
-              const raw = { nFrames: F.length, frames: flat(F, 88), onsets: flat(O, 88), contours: flat(C, 264) };   // 先攤平留一份，再算音符事件
-              const ev = B.bp.noteFramesToTime(B.bp.addPitchBendsToNoteEvents(C, B.bp.outputToNotesPoly(F, O, bpOpt.onset, bpOpt.frame, bpOpt.minLen)));
-              return { y: y, raw: raw, ev: ev.map(function (e) { return { t: e.startTimeSeconds, dur: e.durationSeconds, midi: e.pitchMidi, amp: e.amplitude }; }) };
+              const raw = { nFrames: F.length, frames: flat(F, 88), onsets: flat(O, 88), contours: flat(C, 264) }, t0 = performance.now();   // 先攤平留一份，再算音符事件
+              // 轉成音符事件（和弦、舊版旋律用）：Basic Pitch 這一步的耗時比長度漲得快（5 分鐘一次轉，頁面會凍住 40 幾秒）
+              // → 每 20 秒（1720 格）切一段各自轉，前後各多看 2 秒；音照起點歸到自己那段，段與段之間讓出主執行緒。20 秒以內只有一段，結果跟以前一樣
+              // shortcut: 跨過接縫又超過 2 秒的長音，尾巴會被切在「下一段開頭＋2 秒」；只影響和弦偵測和舊版旋律，新引擎不用這些音符事件
+              const N = F.length, CH = bpOpt.chunk, OV = 172, evs = [];
+              for (let c0 = 0; c0 < N; c0 += CH) {
+                const a = Math.max(0, c0 - OV), b = Math.min(N, c0 + CH + OV);
+                if (N > CH) { status('整理音符中 ' + Math.round(c0 / N * 100) + '%'); await new Promise(function (r) { setTimeout(r); }); }
+                B.bp.addPitchBendsToNoteEvents(C.slice(a, b), B.bp.outputToNotesPoly(F.slice(a, b), O.slice(a, b), bpOpt.onset, bpOpt.frame, bpOpt.minLen)).forEach(function (e) { e.startFrame += a; if (e.startFrame >= c0 && e.startFrame < c0 + CH) evs.push(e); });
+              }
+              const ev = B.bp.noteFramesToTime(evs).map(function (e) { return { t: e.startTimeSeconds, dur: e.durationSeconds, midi: e.pitchMidi, amp: e.amplitude }; });
+              return { y: y, raw: raw, ev: N > CH ? dedupe(ev) : ev, tEv: performance.now() - t0 };   // 接縫兩邊都抓到的同一個音（同音高、起點差 60 ms 內）只留一個
             });
           });
+        });
+      }
+      // 新引擎的後處理（transcribe）丟到背景執行緒（Worker）跑：5 分鐘的段落要 6 秒，放主執行緒頁面會凍住。Worker 開不起來（或測試關掉）就在主執行緒跑
+      let engW = null;
+      function engineRun(y, raw, lo) {
+        const opt = { basicPitch: raw, params: { loMidi: lo } };
+        return new Promise(function (res) {
+          try {
+            if (window.__LS_NO_WORKER__) throw 0;
+            if (!engW) engW = new Worker(URL.createObjectURL(new Blob([$('lsEngineSrc').textContent, '\nonmessage = function (e) { try { const R = ListenEngine.transcribe(e.data.y, 22050, e.data.opt); postMessage({ R: { notes: R.notes, contour: R.contour, meta: { quality: R.meta.quality } } }); } catch (x) { postMessage({ err: String(x && x.message || x) }); } };'], { type: 'text/javascript' })));
+            engW.onmessage = function (e) { res(e.data); };
+            engW.onerror = function () { engW = null; res(null); };
+            engW.postMessage({ y: y, opt: opt });   // 不轉移所有權（整份複製過去）：Worker 壞了還要拿同一份在主執行緒跑
+          } catch (e) { res(null); }
+        }).then(function (d) {
+          if (d && d.err) throw new Error(d.err);
+          st.engWorker = !!d;
+          return d ? d.R : ENGINE.transcribe(y, 22050, opt);
         });
       }
       $('lsGo').addEventListener('click', function () {
@@ -1818,13 +1848,17 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
         const want = st.eng, lo = st.lo;
         runBP(x, st.sr).then(function (b) { return { eng: want === 'bp' ? 'bp' : 'v2', bp: b }; }, function (e) { console.warn('Basic Pitch 載不到，改用 YIN', e); return { eng: 'yin', err: e }; }).then(function (r) {
           // 和弦一律吃 Basic Pitch 的音符事件（all）；旋律：新引擎＝原始輸出 → transcribe（音高線＋技法），舊版＝音符事件取最高音，模型載不到＝YIN
-          let mel, all, R = null;
+          if (r.eng !== 'v2') return r;
+          status('整理音符中…（找技法、畫音高線）'); const t3 = performance.now();
+          return engineRun(r.bp.y, r.bp.raw, lo).then(function (R) { r.R = R; r.tEng = performance.now() - t3; return r; });
+        }).then(function (r) {
+          let mel, all, R = null; const t2 = performance.now();
           if (r.eng === 'yin') { mel = analyze(x, st.sr); all = mel; }
           else {
             all = dropHarmonics(r.bp.ev);
             if (r.eng === 'bp') mel = skyline(all);
             else {
-              R = ENGINE.transcribe(r.bp.y, 22050, { basicPitch: r.bp.raw, params: { loMidi: lo } });
+              R = r.R;
               mel = R.notes.map(function (n) { return { t: n.t, dur: n.dur, midi: n.midi, name: n.name, tech: n.tech, bend: n.bend, release: n.release, prebend: n.prebend, vibrato: n.vibrato, conf: n.conf.note }; });
               if (window.__LS_KEEP_RAW__) st.lastRaw = { y: r.bp.y, raw: r.bp.raw, lo: lo };   // 測試：拿同一份輸入給 node 版引擎比對
             }
@@ -1841,6 +1875,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
           st.quality = R ? R.meta.quality : null; st.warn = !!(R && R.meta.quality.masked);
           st.engine = r.eng; st.bpm = bpmOf(st.notes); st.chords = chords(st.all, st.bpm);
           st.cur = -1; relayout(); draw(); save();
+          st.perf = { sec: +(st.rb - st.ra).toFixed(1), all: Math.round(performance.now() - t1), ev: Math.round(r.bp ? r.bp.tEv : 0), eng: Math.round(r.tEng || 0), post: Math.round(performance.now() - t2), worker: !!st.engWorker };   // 各段耗時（毫秒），測試量用；不存檔、不顯示
           status('抓到 ' + mel.length + ' 個旋律音（' + ENG[r.eng] + (r.eng === 'yin' ? '：模型載不到' : '') + '，' + ((performance.now() - t1) / 1000).toFixed(1) + ' 秒）、' +
             st.chords.filter(function (c) { return c.name !== '—'; }).length + ' 個和弦' + (R ? '、' + mel.filter(hasTech).length + ' 個音有技法' : '') + (mel.length ? '' : '：這段太小聲或沒有清楚的旋律'));
         }).catch(function (e) { status('抓音失敗：' + e.message); }).then(function () { st.busy = false; $('lsGo').disabled = false; });
