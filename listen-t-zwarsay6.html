@@ -74,6 +74,10 @@
     /* 「可能被樂團蓋住」：資訊卡裡一個小標記，位置預留，出現、消失都不動版面 */
     .ls-tool .ls-warn { margin-left: 8px; padding: 0 6px; border: 1px solid #e0a030; border-radius: 4px; background: #2a2110; color: #ffcf70; font-size: 12px; line-height: 16px; }
     .ls-warn[hidden] { display: none; }
+    .ls-tool .ls-score { border-color: var(--ls-line); background: transparent; color: var(--ls-fg); }
+    .ls-tool #lsNzPrev, .ls-tool #lsNzNext { color: #e39bff; }
+    .ls-tool #lsNzNext { margin-left: 2px; }
+    .ls-tool .ls-sc .ls-score:first-child { margin-left: 0; }   /* 評分那一行：位置預留（跟引擎那行一樣高），出現、消失都不動版面 */
     .ls-seg { display: inline-flex; }
     .ls-seg button { border-radius: 0; margin: 0 -1px 0 0; }
     .ls-seg button:first-child { border-radius: 6px 0 0 6px; }
@@ -106,6 +110,8 @@
     .ls-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 2px; font-size: 12px; color: var(--ls-dim); }
     .ls-legend code { font: bold 13px Consolas, Menlo, monospace; color: var(--ls-fg); }
     .ls-tn.ls-low { opacity: 0.4; }
+    .ls-tn.ls-nz { box-shadow: inset 0 -2px 0 #e05cff; }   /* 雜音：紫色底線（不佔寬度，譜不會歪）；跟低把握度的變淡、手動改的橘色分開 */
+    .ls-nzl { padding: 2px 6px; font-size: 12px; color: #e39bff; border-top: 1px solid var(--ls-line); }
     .ls-note.ls-low { opacity: 0.5; }
     .ls-tool input[type=range] { width: 120px; accent-color: var(--ls-acc); }
     /* 音量：寬度固定，播放列不會因為它換行或跳動 */
@@ -201,6 +207,7 @@
           <div class="ls-now" id="lsNow">—</div>
           <div class="ls-prog"><span id="lsTime">00:00／00:00</span><span id="lsAB"></span></div>
           <div class="ls-eng"><span id="lsEngine"></span><button type="button" id="lsWarn" class="ls-warn" title="這段主奏可能被樂團蓋住，結果僅供參考（點一下看說明）" hidden>⚠ 僅供參考</button></div>
+          <div class="ls-eng ls-sc"><button type="button" id="lsScore" class="ls-warn ls-score" hidden></button><button type="button" id="lsNzPrev" class="ls-warn ls-score" title="跳到上一個有雜音的音" aria-label="上一個有雜音的音" hidden>◀</button><button type="button" id="lsNzNext" class="ls-warn ls-score" title="跳到下一個有雜音的音" hidden></button></div>
           <div class="ls-msgs"><div class="ls-msg" id="lsRecSt" role="status">貼網址按〔載入影片〕，或按〔載入影片或音檔〕；步驟在最下面的「修譜工具與說明」</div><div class="ls-msg ls-status" id="lsStatus" role="status"></div></div>
         </div>
       </div>
@@ -260,6 +267,7 @@
       <div class="ls-hint">譜上數字＝跳到那裡　卡片：音名＝試聽、時間＝跳到那裡、弦格＝改位置、技法＝改搥勾滑推顫、－＋＝改半音、✕＝刪（✎＝手動改過，重抓不會蓋掉）　整段換把位：先設 A-B 就只移那一段，其他音留在原位（要全部重排按〔弦格全部改回自動〕）　淡色＝把握度低　自動存在這台裝置（有嵌入影片時不存聲音；沒影片時錄音存在這台瀏覽器）</div>
       <div class="ls-hint">怎麼用：載入影片 → 播到要扒的段落前 → 錄音（選「這個分頁」、勾分享音訊）→ 停止 → 抓音。最長 5 分鐘；中途暫停、拖動都會自動對時。電腦裡的影片或音檔直接按〔載入影片或音檔〕，不用錄音。</div>
       <div class="ls-hint">資訊卡出現「⚠ 僅供參考」＝這段主奏可能被樂團蓋住，抓到的音把握度普遍偏低，結果只能當參考；換一段主奏比較清楚的地方，或把音域改成「主奏」再抓一次。</div>
+      <div class="ls-hint">評分和雜音（只有自己單獨彈的錄音才準）：譜上有紫色底線的音＝撥那個音的時候旁邊的弦也響了一下，點它看是哪條弦；資訊卡的〔雜音 N ▶〕一個一個跳過去聽。分數＝乾淨度（沒有雜音的音佔幾成）七成＋音準（推弦有沒有推到、長音有沒有偏）三成，點分數看算法。有伴奏時不標雜音。</div>
       <div class="ls-hint ls-local" id="lsLocal" hidden>錄音只存在這台電腦的瀏覽器，不會上傳</div>
       <div class="ls-hint">抓得不準時，把檔案放到 G:\電吉他\測試音檔\，方便除錯（存在你自己的電腦，不會上傳）</div>
       <div class="ls-notes" id="lsNotes"></div>
@@ -339,6 +347,22 @@ const DEFAULTS = {
   vibMinFrames: 20,      // 音符裡顫音至少佔幾格才標 ~
   // 指法
   maxFret: 22,
+  // 雜音（彈一個音的同時撥到旁邊的弦）：只在給了 basicPitch 時判斷。門檻寧可保守：誤標比漏標傷
+  // shortcut: 這組門檻只在合成素材（tools/noise_eval.mjs）上量過，沒有真實錄音；有真實錄音後要重量
+  noiseOn: 0.5,          // 旁邊那個音在 Basic Pitch 的 onset 後驗至少要這麼高（起音要跟主音差不多同時，前後約 45ms）
+  noiseFrame: 0.3,       // frames 後驗超過這個才算「還在響」
+  noisePre: 0.3,         // 起音前 50～90ms 那個音的 frames 後驗已經超過這個＝本來就在響（前面的音的餘音），不算
+  noiseLenRel: 0.75,     // 響的長度（頻譜上掉到剩三成為止）到主音的這個比例以上＝刻意彈的雙音／和弦，不算雜音
+                         // 原本想「音量接近而且長度接近才算刻意」，量了才知道音量比不準（一樣大聲的雙音，量到的強度比從 0.13 到 0.98 都有），所以只看長度：
+                         // 代價是「撥到空弦之後沒去悶、讓它一路響到底」的雜音抓不到（跟刻意的雙音分不出來）
+  noiseMinRel: 0.1,      // 強度（頻譜上基音＋第 2 泛音）不到主音的這個比例：不理（多半是模型的幻影、破音的低八度鬼影）
+  polyMax: 0.25,         // 主奏有聲的時間裡，超過這個比例同時有別的音在響＝有伴奏（或整段都是雙音／和弦）→ 不標雜音、分數標「僅供參考」
+  bassMax: 0.2,          // 低音區（吉他彈不到的 MIDI 37 以下）有音的時間超過這個比例＝有貝斯＝有伴奏。shortcut: 沒有貝斯的伴奏（只有鼓、或只有另一把吉他小聲刷和弦）認不出來，照樣會標；要認得另外做「主奏泛音以外的能量」
+  // 評分
+  scoreMinNotes: 8,      // 少於這麼多個音不給分
+  pitchTol: 25,          // 音準：推弦的最高點、長音的中段，離目標幾音分以內算準
+  pitchLongSec: 0.35,    // 多長的音才評音準（短音量不準）
+  tuneHint: 20,          // 整段普遍偏高或偏低超過幾音分＝提示「琴可能沒調準」（音準是扣掉這個偏移之後才評的，不扣分）
 };
 
 const mtof = m => 440 * 2 ** ((m - 69) / 12), ftom = f => 69 + 12 * Math.log2(f / 440);
@@ -738,7 +762,7 @@ function finger(notes, P = DEFAULTS, opt = {}) {
   // 把位＝食指所在格 h，手蓋 h～h+3；按到框外才移把位。狀態＝(第幾個候選位置, 把位)。滑音時手跟著滑，不算移把位。
   const fixed = opt.fixed || [], lock = opt.lock || 0, artOf = n => n.art || n.tech || 'pick';
   const C = notes.map((n, i) => { const f = fixed[i]; return f && OPEN[f.s - 1] + f.f === n.midi ? [f] : positions(n.midi, P.maxFret); });
-  // opt.handTrack＝影片看到的把位軌跡：位置離手蓋住的範圍每遠 1 格罰 30 分（比任何一次移把位都貴＝離手最近的那條弦贏）；空弦不罰；手動指定（fixed）只剩一個候選、鎖定把位（lock）時不看影片
+  // opt.handTrack＝影片看到的把位軌跡：位置離手蓋住的範圍每遠 1 格罰 30 分（比任何一次移把位都貴＝離手最近的那條弦贏）；空弦原則上不罰（例外見下面那行）；手動指定（fixed）只剩一個候選、鎖定把位（lock）時不看影片
   const HT = opt.handTrack && opt.handTrack.length ? opt.handTrack : null, H = HT ? notes.map(n => handAt(HT, n.t)) : null;
   const nodeCost = (n, p, i) => {
     // 鎖定把位：框外（含空弦）罰 100＋每差 1 格 3 分，比任何一次移把位都貴＝框內有位置就一定用框內
@@ -747,6 +771,7 @@ function finger(notes, P = DEFAULTS, opt = {}) {
     const bend = Math.max(n.bend || 0, n.prebend || 0);
     if (bend) c += (p.s >= 4 ? 3 : 0) + (p.f < 5 ? 4 : p.f < 7 ? 1 : 0) + (p.f + bend > P.maxFret + 2 ? 5 : 0);   // 推弦：1–3 弦、高把位才合理
     if (H && H[i] && p.f) c += 30 * Math.max(0, H[i].lo - p.f, p.f - H[i].hi);
+    else if (H && H[i] && H[i].lo >= 4.5 && C[i].some(q => q.f >= H[i].lo && q.f <= H[i].hi)) c += 30;   // 手在 5 格以上、手蓋住的範圍裡就有位置可按：不排空弦
     return c;
   };
   const step = (h, pa, pb, n, rest) => {
@@ -806,6 +831,81 @@ function tabText(notes, width = 76) {
 }
 
 // ---------- 主函式 ----------
+// ---------- 雜音：彈一個音的同時，旁邊的弦也響了一下 ----------
+// 第一步（這裡）：在 Basic Pitch 的輸出裡找「跟主音差不多同時起音、比主音弱或短」的別的音，記在音符的 x＝[[MIDI, 相對強度, 秒]…]（最多兩個）。跟弦無關，所以之後換弦不用重算。
+// 不算的：主音自己和它的泛音（±八度、八度加五度…）、推弦經過的音、前一個音的餘音、下一個音提早出來、一樣大聲又一樣長的（刻意的雙音／和弦）；滑音不找
+// 回傳 { poly＝主奏有聲的時間裡，同時有別的音在響的比例；bass＝低音區有音的時間比例 }（判斷有沒有伴奏用）
+// shortcut: 只抓得到有音高的雜音；撥到被悶住的弦（只有「咚」一聲）Basic Pitch 看不到，要抓得另外做起音瞬間的非諧波能量分析
+const HARM = [12, 19, 24, 28, 31, -12, -19, -24];
+function findExtras(notes, bp, idx, S, P) {
+  const key = (m, k) => bp.frames[m * 88 + k]; let voiced = 0, other = 0;
+  // 強度看頻譜（Basic Pitch 的後驗不是音量）：基音＋第 2 泛音，跟主音的泛音撞在一起的那個不算
+  const amp = (p, f, skip) => { let s = 0; for (let h = 1; h <= 2; h++) { const m = p + 12 * Math.log2(h); if (skip != null && [0, 12, 19, 24, 28, 31].some(d => Math.abs(m - skip - d) < 0.7)) continue; s += magAt(S, Math.min(S.nF - 1, Math.max(0, f)), mtof(p) * h); } return s; };
+  notes.forEach((n, i) => {
+    n.x = [];
+    const m0 = idx[Math.min(idx.length - 1, n.k0)], m1 = idx[Math.min(idx.length - 1, n.k1)]; if (m0 < 0) return;
+    const top = n.midi + Math.ceil(Math.max(n.bend || 0, n.prebend || 0)), mine = d => (d >= -1 && d <= top - n.midi + 1) || HARM.some(h => Math.abs(d - h) <= (h > 0 ? top - n.midi : 0) + 0.5);
+    const lev = (k, a, b) => { let s = 0; for (let m = a; m < b; m++) s += key(m, k); return b > a ? s / (b - a) : 0; };
+    let aM = 0; for (let p = n.midi; p <= top; p++) aM = Math.max(aM, lev(p - 21, m0, Math.max(m0 + 1, m1)));
+    for (let m = m0; m < m1; m++) { voiced++; for (let k = 40 - 21; k <= 88 - 21; k++) if (!mine(k + 21 - n.midi) && key(m, k) >= 0.5) { other++; break; } }
+    if (n.art === '/' || n.art === '\\') return;            // 滑音不找：滑過的那幾格也會被模型當成另一個音
+    const prev = notes[i - 1], next = notes[i + 1], cand = [];
+    for (let k = 40 - 21; k <= 88 - 21; k++) {
+      const p = k + 21, d = p - n.midi; if (mine(d)) continue;
+      if (prev && n.k0 - prev.k1 < 26 && Math.abs(p - prev.midi) <= 1 + Math.ceil(prev.bend || 0)) continue;      // 前一個音（0.3 秒內）的餘音
+      if (next && Math.abs(p - next.midi) <= 1) continue;                                                           // 下一個音
+      let on = 0, mo = -1; for (let m = Math.max(0, m0 - 4); m <= Math.min(bp.nFrames - 1, m0 + 4); m++) if (bp.onsets[m * 88 + k] > on) { on = bp.onsets[m * 88 + k]; mo = m; }
+      if (on < P.noiseOn) continue;
+      let pre = 0; for (let m = Math.max(0, mo - 8); m <= mo - 4; m++) pre = Math.max(pre, key(m, k));
+      if (pre >= P.noisePre) continue;                                                                              // 起音前就在響＝別的音的餘音，不是這一下撥出來的
+      let e = mo; while (e < bp.nFrames && (key(e, k) >= P.noiseFrame || e - mo < 2)) e++;
+      if (e - mo < 3 || lev(k, mo, e) < P.noiseFrame) continue;
+      const f0 = n.k0 + (mo - m0), N1 = n.k1 - n.k0; let ac = 0, am = 0, pk = 0, len = 0;
+      for (let f = f0 + 1; f <= f0 + 5; f++) { const v = amp(p, f, n.midi); ac += v; am += amp(n.midi, f); pk = Math.max(pk, v); }
+      while (len < N1 + 20 && amp(p, f0 + len, n.midi) >= 0.3 * pk) len++;                                           // 響到剩三成為止
+      const rel = ac / (am || 1), lr = len / Math.max(1, N1);
+      if (rel < P.noiseMinRel || lr >= P.noiseLenRel) continue;                                                    // 太弱（多半是幻影）；跟主音差不多長＝刻意的雙音／和弦
+      cand.push([p, +rel.toFixed(2), +(len * DT).toFixed(2), on * rel, +lr.toFixed(2), +on.toFixed(2), +pre.toFixed(2)]);
+    }
+    // 候選彼此之間：是另一個候選的泛音（高八度、高八度加五度、高兩個八度）的不要
+    n.x = cand.filter(c => !cand.some(b => [12, 19, 24].includes(c[0] - b[0]))).sort((u, v) => v[3] - u[3]).slice(0, 2).map(c => P.noiseDebug ? c : c.slice(0, 3));
+  });
+  // 低音區（MIDI 37 以下，標準調音的吉他彈不到）有音在響的時間比例：有貝斯＝有伴奏
+  let low = 0; for (let m = 0; m < bp.nFrames; m++) for (let k = 0; k <= 37 - 21; k++) if (key(m, k) >= P.noiseFrame) { low++; break; }
+  return { poly: voiced ? +(other / voiced).toFixed(3) : 0, bass: bp.nFrames ? +(low / bp.nFrames).toFixed(3) : 0 };
+}
+// 第二步：這個音排在 pos（{ s 弦, f 格 }）時，x 裡哪一個是「旁邊那條弦」發得出來的音：相鄰弦的空弦，或相鄰弦在同一個把位（前後 3 格）按得到的音。回傳 { s, midi } 或 null
+function noiseOf(n, pos) {
+  if (!n || !n.x || !pos) return null;
+  for (const x of n.x) for (const a of [pos.s - 1, pos.s + 1]) {
+    if (a < 1 || a > 6) continue;
+    const f = x[0] - OPEN[a - 1];
+    if (f === 0 || (pos.f > 0 && f > 0 && Math.abs(f - pos.f) <= 3)) return { s: a, midi: x[0] };
+  }
+  return null;
+}
+// 音準：只評推弦（最高點有沒有到目標音）和長音（中段有沒有偏），回傳偏幾音分（已經扣掉整段的調音偏移）；其他的音不評＝undefined
+function pitchDev(n, f0, tune, P) {
+  if (n.art === '/' || n.art === '\\' || n.prebend) return undefined;
+  const v = []; for (let f = n.k0; f < n.k1; f++) if (f0[f]) v.push(f0[f] - tune);
+  if (n.bend) {      // 推弦看最高點（第 90 百分位）；推上去再顫音的看顫音的中心（第一次到頂附近 ～ 最後一次還在頂附近的中位數）
+    if (v.length < 6) return undefined;
+    const q = v.slice().sort((a, b) => a - b), pk = q[Math.floor(v.length * 0.95)], top = v.slice(v.findIndex(x => x >= pk - 0.5), v.length - v.slice().reverse().findIndex(x => x >= pk - 0.5)).sort((a, b) => a - b);
+    return Math.round(((n.vibrato ? top[top.length >> 1] : q[Math.floor(v.length * 0.9)]) - n.midi - n.bend) * 100);
+  }
+  if (n.vibrato || (n.k1 - n.k0) * DT < P.pitchLongSec) return undefined;
+  const mid = v.slice(Math.floor(v.length * 0.25), Math.ceil(v.length * 0.9)).sort((a, b) => a - b);
+  return mid.length < 6 ? undefined : Math.round((mid[mid.length >> 1] - n.midi) * 100);
+}
+// 評分：notes 每個音看 noise（有沒有撥到旁邊的弦）和 pd（音準偏幾音分，沒評的是 undefined）。
+// 總分＝乾淨度 ×70%＋音準 ×30%（沒有可評音準的音就只看乾淨度）；乾淨度＝沒有雜音的音佔幾成；音準＝推弦和長音裡差 pitchTol 音分以內的佔幾成。音太少回 null
+function scoreOf(notes, P = DEFAULTS) {
+  if (notes.length < P.scoreMinNotes) return null;
+  const nz = notes.filter(n => n.noise).length, J = notes.filter(n => n.pd != null), okp = J.filter(n => Math.abs(n.pd) <= P.pitchTol).length;
+  const clean = 1 - nz / notes.length, pitch = J.length >= 3 ? okp / J.length : null;
+  return { total: Math.round(100 * (pitch == null ? clean : 0.7 * clean + 0.3 * pitch)), clean: Math.round(clean * 100), pitch: pitch == null ? null : Math.round(pitch * 100), noisy: nz, judged: J.length, n: notes.length };
+}
+
 function transcribe(pcm, sampleRate, options = {}) {
   const P = { ...DEFAULTS, ...(options.params || {}) }, T = {}, t0 = now(); let t = t0;
   const lap = k => { const x = now(); T[k] = Math.round(x - t); t = x; };
@@ -853,19 +953,24 @@ function transcribe(pcm, sampleRate, options = {}) {
   // masked＝「主奏可能被樂團蓋住」：把握度中位數偏低，或中等偏低而且幾乎整段都被判成有聲（主奏休息時追到伴奏）
   // shortcut: 門檻是在 8 句合成＋8 首 GuitarSet 半真實混音上量出來的，沒有在真實錄音上驗過；有真實錄音後要重量
   quality.masked = notes.length >= 4 && (quality.conf < 0.53 || (quality.conf < 0.57 && quality.voiced > 0.93));
+  // 雜音和音準（只在有 basicPitch 時找雜音）。有伴奏、或主奏可能被蓋住時不標雜音：伴奏的音看起來就像多出來的音
+  Object.assign(quality, bp ? findExtras(notes, bp, idx, S, P) : { poly: 0, bass: 0 }); quality.ref = quality.masked || quality.poly > P.polyMax || quality.bass > P.bassMax;
+  for (const n of notes) { n.pd = pitchDev(n, R.f0, seg.tune, P); n.noise = bp && !quality.ref && n.string ? noiseOf(n, { s: n.string, f: n.fret }) : null; }
   const out = notes.map(n => ({
     t: n.t, dur: n.dur, midi: n.midi, name: noteName(n.midi), string: n.string, fret: n.fret,
     tech: n.art,                                   // 這個音怎麼出來的：pick 撥弦、h 搥、p 勾、/ 上滑、\ 下滑
     bend: n.bend, bendTo: n.bend || n.prebend ? n.midi + (n.bend || n.prebend) : null, bendToFret: (n.bend || n.prebend) && n.fret != null ? n.fret + (n.bend || n.prebend) : null,
     release: n.release, prebend: n.prebend, vibrato: n.vibrato, token: noteToken(n), conf: n.conf,
+    x: n.x || [], noise: n.noise, pd: n.pd,          // x＝同時響的別的音（雜音候選）、noise＝判定撥到的那條弦、pd＝音準偏幾音分（只評推弦和長音）
   }));
-  const res = { sr: SR, mode, tuningCents: Math.round(seg.tune * 100), contour: { dt: DT, midi: R.f0 }, notes: out, tab: tabText(out), meta: { ms: { ...T, total: Math.round(now() - t0) }, frames: S.nF, seconds: +(y.length / SR).toFixed(2), quality } };
+  const res = { sr: SR, mode, tuningCents: Math.round(seg.tune * 100), contour: { dt: DT, midi: R.f0 }, notes: out, tab: tabText(out), meta: { ms: { ...T, total: Math.round(now() - t0) }, frames: S.nF, seconds: +(y.length / SR).toFixed(2), quality }, score: scoreOf(out, P) };
+  if (res.score) { res.score.ref = quality.ref; res.score.tune = Math.abs(res.tuningCents) >= P.tuneHint ? res.tuningCents : 0; }
   if (options.debug) res.debug = { onset: O.on, flux: O.flux, bpo: O.bpo, peaks, path, sal, K, hm: R.hm, voiceThr: P.voiceThr };
   return res;
 }
 
 // 給不是模組的網頁用：listen_app/build.py 把每行開頭的 export 拿掉、包成一段普通 script，頁面從這裡拿
-globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, neckMap, handTrack, NECK_FRETS, DEFAULTS, SR, HOP };
+globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, neckMap, handTrack, noiseOf, scoreOf, NECK_FRETS, DEFAULTS, SR, HOP };
 })();
   </script>
   <script id="lsAppSrc">
@@ -1293,6 +1398,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         if (n.amp) o.a = r3(n.amp); if (n.man) o.man = 1; if (n.pos) o.pos = [n.pos.s, n.pos.f]; if (n.hold) o.h = [n.hold.s, n.hold.f];
         if (art(n)) o.k = n.tech; if (n.bend) o.b = n.bend; if (n.release) o.r = 1; if (n.prebend) o.pb = n.prebend; if (n.vibrato) o.vb = 1;
         if (n.conf != null) o.c = Math.round(n.conf * 100) / 100; if (n.tman) o.tm = 1;
+        if (n.x && n.x.length) o.x = n.x; if (n.pd != null) o.pd = n.pd;   // x＝同時響的別的音（雜音候選）、pd＝音準偏幾音分
         return o;
       }
       // 讀不懂的欄位一律當成沒有（存檔可能被改過、或是舊版）
@@ -1306,6 +1412,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         if (ARTZH[o.k]) n.tech = o.k;
         if (b3(o.b)) n.bend = b3(o.b); if (b3(o.pb)) n.prebend = b3(o.pb); if (o.r && (n.bend || n.prebend)) n.release = true; if (o.vb) n.vibrato = true;
         if (o.c != null && isFinite(+o.c)) n.conf = Math.max(0, Math.min(1, +o.c)); if (o.tm) n.tman = true;
+        if (Array.isArray(o.x)) n.x = o.x.filter(function (a) { return Array.isArray(a) && isFinite(a[0]); }).slice(0, 2); if (o.pd != null && isFinite(+o.pd)) n.pd = +o.pd;
         return n;
       }
       // 音高線的一段 ↔ 可存的樣子（Int16 → base64）
@@ -1474,7 +1581,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         clearTimeout(saveT);
         if (!st.id || !(st.notes.length || st.all.length || st.tombs.length || st.b > st.a || st.hasAudio || st.vfile)) return;
         const rec = {
-          v: REC_V, eng: st.eng, lo: st.lo, hide: st.hide ? 1 : 0, thr: st.thr, warn: st.warn ? 1 : 0, pc: st.pc.map(packPc), id: st.id, title: st.title, author: st.author, engine: st.engine, bpm: st.bpm, lock: st.lock, a: r3(st.a), b: r3(st.b), loop: $('lsLoop').checked, ext: st.ext, audio: st.hasAudio ? 1 : 0, vfile: st.vfile ? 1 : 0,
+          v: REC_V, eng: st.eng, lo: st.lo, hide: st.hide ? 1 : 0, thr: st.thr, warn: st.warn ? 1 : 0, nz: st.nz || 0, tune: st.tune || 0, pc: st.pc.map(packPc), id: st.id, title: st.title, author: st.author, engine: st.engine, bpm: st.bpm, lock: st.lock, a: r3(st.a), b: r3(st.b), loop: $('lsLoop').checked, ext: st.ext, audio: st.hasAudio ? 1 : 0, vfile: st.vfile ? 1 : 0,
           map: st.map.map(function (g) { return { r0: r3(g.r0), r1: r3(g.r1), v0: r3(g.v0), k: g.k }; }),
           notes: st.notes.map(packNote),
           all: st.all.map(function (n) { return [r3(n.t), r3(n.dur), n.midi, r3(n.amp || 1)]; }),
@@ -1528,7 +1635,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         if (rec.lo === 40 || rec.lo === 55) st.lo = rec.lo;
         if (rec.hide != null) st.hide = !!rec.hide;
         if (rec.thr != null) st.thr = Math.max(0, Math.min(1, num(rec.thr, 0.4)));
-        st.warn = !!rec.warn; st.pc = (Array.isArray(rec.pc) ? rec.pc : []).map(unpackPc).filter(Boolean);
+        st.warn = !!rec.warn; st.nz = rec.nz === 1 || rec.nz === 2 ? rec.nz : 0; st.tune = num(rec.tune, 0); st.pc = (Array.isArray(rec.pc) ? rec.pc : []).map(unpackPc).filter(Boolean);
         syncOpts();
         st.bpm = num(rec.bpm, 0); st.lock = Math.max(0, Math.min(18, Math.round(num(rec.lock, 0)))); st.a = num(rec.a, 0); st.b = num(rec.b, 0); st.ext = !!rec.ext; st.vfile = !!rec.vfile;
         $('lsLoop').checked = rec.loop !== false; $('lsLock').value = String(st.lock);
@@ -1542,7 +1649,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         st.htrack = st.hand && st.hand.cal && st.hand.raw ? ENGINE.handTrack(st.hand.raw, st.hand.cal) : null; handUI();
       }
       function resetSong() {
-        st.mono = null; st.sr = 0; st.dur = 0; st.ra = st.rb = st.a = st.b = 0; st.map = []; st.notes = []; st.view = []; st.all = []; st.tombs = []; st.path = []; st.chords = []; st.chordLab = []; st.pc = []; st.warn = false;
+        st.mono = null; st.sr = 0; st.dur = 0; st.ra = st.rb = st.a = st.b = 0; st.map = []; st.notes = []; st.view = []; st.all = []; st.tombs = []; st.path = []; st.chords = []; st.chordLab = []; st.pc = []; st.warn = false; st.nz = 0; st.tune = 0;
         st.bpm = 0; st.engine = ''; st.lock = 0; st.cur = -1; st.title = ''; st.author = ''; st.ext = false; st.peaks = null; st.hasAudio = false; st.blob = null; $('lsDl').disabled = true;
         if (audio.src) { audio.pause(); URL.revokeObjectURL(audio.src); audio.removeAttribute('src'); }
         clearVid(); st.vfile = false; handStop(); st.hand = st.htrack = null;
@@ -1554,7 +1661,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         const had = st.hasAudio; st.hasAudio = false;
         idb('readwrite', function (o) { return o.delete(st.id); }).catch(function () { });
         clearTimeout(saveT);
-        st.notes = []; st.all = []; st.tombs = []; st.chords = []; st.chordLab = []; st.pc = []; st.warn = false; st.lock = 0; st.a = st.b = 0; st.bpm = 0; st.engine = '';
+        st.notes = []; st.all = []; st.tombs = []; st.chords = []; st.chordLab = []; st.pc = []; st.warn = false; st.nz = 0; st.tune = 0; st.lock = 0; st.a = st.b = 0; st.bpm = 0; st.engine = '';
         $('lsLock').value = '0'; $('lsForget').disabled = true;
         relayout(); draw(); selText();
         status('已清掉這首的紀錄' + (had ? '（存在這台電腦的錄音也刪了；這次開著的還能播）' : ''));
@@ -1770,7 +1877,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
           st.recCal = cal;
           recMsg(here ? '錄好了（對到影片 ' + map.segs.length + ' 段）；拖曳波形選段落（最多 5 分鐘），按〔抓音〕' : '錄好了；拖曳波形選段落（最多 5 分鐘），按〔抓音〕');
           const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
-          if (!here) { st.notes = []; st.all = []; st.tombs = []; st.chords = []; st.chordLab = []; st.pc = []; st.warn = false; st.a = st.b = 0; st.engine = ''; st.bpm = 0; st.cur = -1; st.hasAudio = false; relayout(); }
+          if (!here) { st.notes = []; st.all = []; st.tombs = []; st.chords = []; st.chordLab = []; st.pc = []; st.warn = false; st.nz = 0; st.tune = 0; st.a = st.b = 0; st.engine = ''; st.bpm = 0; st.cur = -1; st.hasAudio = false; relayout(); }
           loadBlob(blob, '分頁錄音', map).then(function () { if (!here) keepAudio(blob, '分頁錄音'); });
         };
         tracks.forEach(function (t) { t.addEventListener('ended', stop); });   // 在 Chrome 按「停止共用」也會停
@@ -1974,7 +2081,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
             if (r.eng === 'bp') mel = skyline(all);
             else {
               R = r.bp.R;
-              mel = R.notes.map(function (n) { return { t: n.t, dur: n.dur, midi: n.midi, name: n.name, tech: n.tech, bend: n.bend, release: n.release, prebend: n.prebend, vibrato: n.vibrato, conf: n.conf.note }; });
+              mel = R.notes.map(function (n) { return { t: n.t, dur: n.dur, midi: n.midi, name: n.name, tech: n.tech, bend: n.bend, release: n.release, prebend: n.prebend, vibrato: n.vibrato, conf: n.conf.note, x: n.x, pd: n.pd }; });
               if (window.__LS_KEEP_RAW__) st.lastRaw = { y: r.bp.y, raw: r.bp.raw, lo: lo };   // 測試：拿同一份輸入給 node 版引擎比對
             }
           }
@@ -1988,6 +2095,8 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
           if (R) st.pc = st.pc.concat(contourPieces(R.contour.midi, R.contour.dt, st.ra, st.map));
           // 主奏可能被樂團蓋住（引擎判的：音符把握度普遍偏低，或幾乎整段都被判成有聲）；只看這次抓的這一段
           st.quality = R ? R.meta.quality : null; st.warn = !!(R && R.meta.quality.masked);
+          // 雜音和評分：st.nz＝0 沒分析過（舊存檔、舊引擎、YIN）｜1 有分析｜2 有分析但有伴奏（不標雜音、分數僅供參考）；st.tune＝整段偏幾音分
+          st.nz = R ? (R.meta.quality.ref ? 2 : 1) : 0; st.tune = R ? R.tuningCents : 0;
           st.engine = r.eng; st.bpm = bpmOf(st.notes); st.chords = chords(st.all, st.bpm);
           st.cur = -1; relayout(); draw(); save();
           st.perf = { sec: +(st.rb - st.ra).toFixed(1), all: Math.round(performance.now() - t1), model: Math.round(r.bp ? r.bp.tModel : 0), ev: Math.round(r.bp ? r.bp.tEv : 0), eng: Math.round(r.bp ? r.bp.tEng || 0 : r.tYin), post: Math.round(performance.now() - t2), bpWorker: !!(r.bp && r.bp.inWk[0]), worker: r.bp ? r.bp.inWk[1] : r.yinWk, nT: r.bp ? r.bp.nT : 0 };   // 各段耗時（毫秒），測試量用；不存檔、不顯示
@@ -2004,6 +2113,9 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         $('lsLowN').textContent = low ? '把握度低的音 ' + low + ' 個' + (st.hide ? '（已隱藏）' : '（畫淡）') : '';
         st.chordLab = chordLabels(st.chords, st.view);
         st.path = bestPath(st.view.map(function (n) { return n.midi; }), { notes: st.view, fixed: st.view.map(function (n) { return n.pos || n.hold; }), lock: st.lock, handTrack: st.htrack });
+        // 雜音看的是「現在排出來的弦」的相鄰弦（看影片排弦、手動改弦格之後會跟著變）；手動改過音高的音不評音準
+        st.view.forEach(function (n, i) { n.nz = st.nz === 1 && st.path[i] ? ENGINE.noiseOf(n, st.path[i]) : null; });
+        st.score = st.nz ? ENGINE.scoreOf(st.view.map(function (n) { return { noise: n.nz, pd: n.man ? undefined : n.pd }; })) : null;
         render();
       }
       function edited() { relayout(); draw(); save(); }
@@ -2044,7 +2156,9 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         [['－', '降半音', function () { setPitch(n, -1); }], ['＋', '升半音', function () { setPitch(n, 1); }], ['✕', '刪掉這個音', function () { delNote(st.notes.indexOf(n)); }]].forEach(function (d) {
           const x = document.createElement('button'); x.type = 'button'; x.textContent = d[0]; x.title = d[1]; x.setAttribute('aria-label', n.name + ' ' + d[1]); x.addEventListener('click', d[2]); ed.appendChild(x);
         });
-        hd.appendChild(b); hd.appendChild(sk); cardEl.appendChild(hd); cardEl.appendChild(sel); cardEl.appendChild(tk); cardEl.appendChild(ed);
+        hd.appendChild(b); hd.appendChild(sk); cardEl.appendChild(hd); cardEl.appendChild(sel); cardEl.appendChild(tk);
+        if (n.nz) { const z = document.createElement('div'); z.className = 'ls-nzl'; z.textContent = '同時響了第 ' + n.nz.s + ' 弦（' + noteName(n.nz.midi) + '）'; cardEl.appendChild(z); }
+        cardEl.appendChild(ed);
         return cardEl;
       }
       // 六線譜數字：點一下＝跳到那裡＋跳出那個音的卡片
@@ -2063,7 +2177,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
             const s = document.createElement('span');
             if (c.k) { s.className = 'ls-lk'; s.textContent = c.k; }
             else if (c.c) { s.className = 'ls-cn'; s.textContent = c.c; }
-            else { const n = st.view[c.i]; s.className = 'ls-tn' + (n && (n.pos || n.man || n.tman) ? ' ls-manual' : '') + (n && isLow(n, st.thr) ? ' ls-low' : '') + (c.i === st.cur ? ' ls-cur' : ''); s.textContent = c.t; s.dataset.i = c.i; s.title = '跳到這裡'; }
+            else { const n = st.view[c.i]; s.className = 'ls-tn' + (n && (n.pos || n.man || n.tman) ? ' ls-manual' : '') + (n && isLow(n, st.thr) ? ' ls-low' : '') + (n && n.nz ? ' ls-nz' : '') + (c.i === st.cur ? ' ls-cur' : ''); s.textContent = c.t; s.dataset.i = c.i; s.title = '跳到這裡'; }
             tab.appendChild(s);
           }
         });
@@ -2096,7 +2210,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         // 還沒有音：先畫空的六條弦（位置預留，抓完音譜不會把下面的東西往下推）
         if (!st.view.length) { strs.textContent = '\n' + SLBL.map(function (x) { return x + '|'; }).join('\n'); tab.textContent = st.mono ? ' 設好 A-B（或在波形上拖曳選一段），按〔抓音〕' : ''; }
         $('lsAuto').disabled = !st.notes.some(function (n) { return n.pos || n.hold; });
-        $('lsWarn').hidden = !st.warn;
+        $('lsWarn').hidden = !st.warn; scoreDraw();
         const cur = st.cur; st.cur = -2; highlight(cur); card(); shiftLab();
         if (edNote) edDraw();
         if (tmNote) tmDraw();
@@ -2222,6 +2336,29 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
       // 點音高線＝跳到那裡；播放中每一格畫面重畫（捲動才順）
       pcv.addEventListener('click', function (e) { if (!st.pv || !M.ok()) return; const r = pcv.getBoundingClientRect(); M.seek(st.pv.t0 + (e.clientX - r.left) / r.width * (st.pv.t1 - st.pv.t0)); });
       (function loop() { if (M.ok() && !M.paused()) drawPitch(); requestAnimationFrame(loop); })();
+      // 評分（資訊卡上一顆小牌子）：總分＋乾淨度＋音準；點一下在狀態列看算法。旁邊兩顆＝在有雜音的音之間跳
+      function scoreTxt() {
+        const s = st.score; if (!s) return '';
+        const pj = '（' + s.judged + ' 個推弦／長音裡，差 ' + ENGINE.DEFAULTS.pitchTol + ' 音分以內的比例）';
+        // 有伴奏：伴奏的音跟撥到旁邊的弦分不出來 → 不標雜音，也不給總分（七成是沒評的乾淨度，給了也是假的）
+        if (st.nz === 2) return '有伴奏（或整段幾乎都是雙音／和弦、或主奏被蓋住）：伴奏的音跟撥到旁邊的弦分不出來，所以不標雜音、不給總分' + (s.pitch == null ? '' : '；音準 ' + s.pitch + pj + '，僅供參考');
+        return s.total + ' 分＝乾淨度 ' + s.clean + '（' + s.n + ' 個音裡 ' + s.noisy + ' 個撥到旁邊的弦）' + (s.pitch == null ? '；音準沒得評（推弦和長音不到 3 個）' : ' ×70%＋音準 ' + s.pitch + pj + '×30%') +
+          (Math.abs(st.tune) >= ENGINE.DEFAULTS.tuneHint ? '；整段偏' + (st.tune > 0 ? '高' : '低') + ' ' + Math.abs(st.tune) + ' 音分，琴可能沒調準（不扣分）' : '');
+      }
+      function scoreDraw() {
+        const s = st.score, k = st.view.filter(function (n) { return n.nz; }).length;
+        $('lsScore').hidden = !s; $('lsNzPrev').hidden = $('lsNzNext').hidden = !k;
+        if (s) { $('lsScore').textContent = (st.nz === 2 ? (s.pitch == null ? '' : '音準 ' + s.pitch + '・') + '有伴奏：雜音沒評（僅供參考）' : s.total + ' 分・乾淨 ' + s.clean + (s.pitch == null ? '' : '・音準 ' + s.pitch)) + (Math.abs(st.tune) >= ENGINE.DEFAULTS.tuneHint ? '・琴可能沒調準' : ''); $('lsScore').title = scoreTxt(); }
+        $('lsNzNext').textContent = '雜音 ' + k + ' ▶';
+      }
+      function nzJump(d) {
+        const t = M.ok() ? M.time() : 0, L = st.view.filter(function (n) { return n.nz; }); if (!L.length) return;
+        const n = d > 0 ? L.find(function (x) { return x.t > t + 0.02; }) || L[0] : L.slice().reverse().find(function (x) { return x.t < t - 0.02; }) || L[L.length - 1];
+        M.seek(n.t); tmClose(); edNote = n; edDraw();
+      }
+      $('lsScore').addEventListener('click', function () { status(scoreTxt()); });
+      $('lsNzPrev').addEventListener('click', function () { nzJump(-1); });
+      $('lsNzNext').addEventListener('click', function () { nzJump(1); });
       $('lsTab').addEventListener('click', function (e) {
         const s = e.target.closest('.ls-tn'), n = s && st.view[+s.dataset.i];
         if (!n) return;
