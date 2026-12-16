@@ -37,7 +37,10 @@
     .ls-media:not(:has(> :not([hidden]))) { display: none; }
     .ls-video { position: relative; height: var(--ls-vh); width: calc(var(--ls-vh) * 16 / 9); background: #000; border-radius: 8px; overflow: hidden; }
     .ls-video[hidden] { display: none; }
-    .ls-video iframe, .ls-video > div, .ls-video video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .ls-video iframe, .ls-video > div, .ls-video video, .ls-video canvas { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .ls-handcv { pointer-events: none; }
+    .ls-handcv.on { pointer-events: auto; cursor: crosshair; }
+    .ls-row button[hidden] { display: none; }
     .ls-video video { object-fit: contain; background: #000; }
     .ls-video [hidden] { display: none; }
     .ls-wave { display: block; width: 100%; height: 56px; margin-top: 8px; background: var(--ls-card); border: 1px solid var(--ls-line); border-radius: 6px; cursor: crosshair; touch-action: pan-y; }
@@ -185,7 +188,7 @@
     </div>
     <div class="ls-stage ls-novid" id="lsStage">
       <div class="ls-media" id="lsMedia">
-        <div class="ls-video" id="lsVideo" hidden><div id="lsYtPlayer"></div><video id="lsFileVid" playsinline preload="auto" hidden></video></div>
+        <div class="ls-video" id="lsVideo" hidden><div id="lsYtPlayer"></div><video id="lsFileVid" playsinline preload="auto" hidden></video><canvas id="lsHandCv" class="ls-handcv" aria-label="在影片上點琴頸的三個位置" hidden></canvas></div>
         <canvas id="lsWave" class="ls-wave" aria-label="波形：拖曳選抓音範圍，點一下跳到該處" hidden></canvas>
       </div>
       <div class="ls-card" id="lsCard">
@@ -212,6 +215,7 @@
         <button type="button" id="lsSetB">設 B</button>
         <span class="ls-lab ls-sel" id="lsSel"></span>
         <button type="button" id="lsGo" class="ls-go">抓音</button>
+        <button type="button" id="lsHand" title="看影片裡按弦的手在第幾格，決定每個音排在哪條弦。畫面只在這台電腦處理，不會上傳" hidden>看影片排弦</button>
       </div>
     </div>
     <div class="ls-out" id="lsOut" hidden>
@@ -229,6 +233,8 @@
         <label class="ls-lab">鎖定把位 <select id="lsLock"><option value="0">不鎖</option></select></label>
         <button type="button" id="lsAuto" disabled>弦格全部改回自動</button>
         <button type="button" id="lsCopy">複製六線譜</button>
+        <button type="button" id="lsHandCal" hidden>重點琴頸三點</button>
+        <button type="button" id="lsHandOff" hidden>不看影片排弦</button>
       </div>
       <div class="ls-row">
         <span class="ls-lab">整段換把位（<span id="lsShiftN">全部 0 個音</span>）</span>
@@ -673,16 +679,74 @@ const OPEN = [64, 59, 55, 50, 45, 40];
 function positions(midi, maxFret = 22) { const r = []; OPEN.forEach((o, i) => { const f = midi - o; if (f >= 0 && f <= maxFret) r.push({ s: i + 1, f }); }); return r; }
 // 網頁也直接用這個排指法：notes 只要有 midi、t、dur（或引擎內部的 k0、k1）、技法欄位（tech 或 art、bend、prebend），結果寫回 string／fret（排不出來＝null）
 // opt.fixed[i]＝{ s, f } 手動指定的位置（只留這一個候選）；opt.lock＝鎖定把位起始格，優先待在 lock～lock+4 格
+// ---------- 看影片排弦：影片裡按弦手的位置 → 每個音當下的把位 ----------
+// 琴頸三點 cal.p＝三條銅條在畫面上的位置（畫面座標 0–1），cal.n＝各是第幾格（預設 上弦枕 0、第 12 格、第 19 格），cal.ar＝畫面寬高比。
+// 三點在同一條線上 → 一維投影對應 s = a·e / (c·e + 1)（e＝離第一點的距離、弦長＝1；s＝沿畫面上的琴頸，第一點 0、第三點 1），三個點剛好定出來，透視也吸收掉。
+// 為什麼不是 0／5／12：12 格以上是外插，點歪一點就差很多（tools/hand_test.mjs b2：每點歪 ±0.5% 畫面寬，13–19 格差超過 2 格的機率 0／5／12 是 18%、0／12／19 是 2%）
+// 回傳 fret(q)＝畫面上的點在第幾條銅條的位置（連續值，剛好在第 n 條銅條上＝n；指板外面回 99／-9）、off(q)＝離琴頸線多遠（上弦枕到第 12 格的長度＝1）、at(n)＝第 n 條銅條在畫面上的點
+// shortcut: 指尖是垂直投影到琴頸線上，鏡頭很斜時手指不在線上的部分會有一點誤差；琴頸在畫面裡移動也不會跟著動，要解就得每張畫面追琴頸
+const NECK_FRETS = [0, 12, 19];
+const fretD = n => 1 - 2 ** (-n / 12);
+function neckMap(cal) {
+  if (!cal || !Array.isArray(cal.p) || cal.p.length !== 3) return null;
+  const N = cal.n || NECK_FRETS, d0 = fretD(N[0]), e1 = fretD(N[1]) - d0, e2 = fretD(N[2]) - d0;
+  const ar = cal.ar || 16 / 9, x0 = cal.p[0][0] * ar, y0 = cal.p[0][1], ax = cal.p[2][0] * ar - x0, ay = cal.p[2][1] - y0, L2 = ax * ax + ay * ay;
+  if (!(L2 > 1e-6)) return null;
+  const sOf = q => ((q[0] * ar - x0) * ax + (q[1] - y0) * ay) / L2, s1 = sOf(cal.p[1]);
+  if (!(s1 > 0.05 && s1 < 0.95)) return null;                                       // 中間那點不在另外兩點中間：點錯了
+  const c = (s1 * e2 - e1) / (e1 * e2 * (1 - s1)), a = (c * e2 + 1) / e2;
+  if (!(a > 0 && a - c > 0)) return null;
+  const at = n => { const e = fretD(n) - d0, s = a * e / (c * e + 1); return [(x0 + s * ax) / ar, y0 + s * ay]; };
+  const p0 = at(0), p12 = at(12), L12 = Math.hypot((p12[0] - p0[0]) * ar, p12[1] - p0[1]) || 1;
+  return {
+    at,
+    fret(q) { const s = sOf(q), k = a - c * s, d = s / k + d0; return k <= 0 || d > 0.76 ? 99 : d < -0.2 ? -9 : -12 * Math.log2(1 - d); },
+    off(q) { return Math.abs((q[0] * ar - x0) * ay - (q[1] - y0) * ax) / Math.sqrt(L2) / L12; },
+  };
+}
+// 原始手部軌跡 raw＝[[秒, 手1, 手2…]…]，每隻手＝食指到小指四個指尖的 [x,y,x,y…]（畫面座標 × 1000）；跟琴頸三點分開存，改三點不用重掃影片。
+// 回傳把位軌跡 [{ t, lo, hi }]：lo～hi＝四個指尖蓋住的格數（指尖在第 n 格的格子中間＝n）。靠不住的畫面不輸出＝那個時間的音不套把位：
+//   沒有手在指板上（撥弦手也在同一條線上，但在指板外面）、指尖離琴頸線太遠、四個指尖張開超過 7 格（偵測錯）
+// 按弦手＝指尖離琴頸線最近的那隻，不看左右手標籤
+// shortcut: 琴或鏡頭動了，只用「指尖離琴頸線的距離，1 秒上下的中位數比整段的中位數多 0.12（約 4 公分）以上」來擋，那段不套把位；沿著琴頸方向移動偵測不到，要解就得每張畫面追琴頸
+const med = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[b.length >> 1] : 0; };
+function handTrack(raw, cal) {
+  const M = neckMap(cal), S = [];
+  if (!M || !Array.isArray(raw)) return S;
+  for (const fr of raw) {
+    let best = null;
+    for (let h = 1; h < fr.length; h++) {
+      const u = [], off = [];
+      for (let k = 0; k + 1 < 8; k += 2) { const q = [fr[h][k] / 1000, fr[h][k + 1] / 1000]; u.push(M.fret(q) + 0.5); off.push(M.off(q)); }
+      const lo = Math.min(...u), hi = Math.max(...u), d = med(off);
+      if (lo < 0 || hi > 24.5 || hi - lo > 7 || d > 0.3) continue;
+      if (!best || d < best.d) best = { t: fr[0], lo: +lo.toFixed(2), hi: +hi.toFixed(2), d };
+    }
+    if (best) S.push(best);
+  }
+  const base = med(S.map(s => s.d));
+  return S.filter(s => med(S.filter(x => Math.abs(x.t - s.t) <= 1).map(x => x.d)) - base <= 0.12).map(s => ({ t: s.t, lo: s.lo, hi: s.hi }));
+}
+// 某個時間的把位：離那個時間最近的一點，隔超過 0.4 秒就當沒有（掃影片是每秒 4 張）
+function handAt(T, t) {
+  let a = 0, b = T.length - 1;
+  while (a < b) { const m = (a + b) >> 1; if (T[m].t < t) a = m + 1; else b = m; }
+  if (a > 0 && t - T[a - 1].t < T[a].t - t) a--;
+  return Math.abs(T[a].t - t) <= 0.4 ? T[a] : null;
+}
 function finger(notes, P = DEFAULTS, opt = {}) {
   // 把位＝食指所在格 h，手蓋 h～h+3；按到框外才移把位。狀態＝(第幾個候選位置, 把位)。滑音時手跟著滑，不算移把位。
   const fixed = opt.fixed || [], lock = opt.lock || 0, artOf = n => n.art || n.tech || 'pick';
   const C = notes.map((n, i) => { const f = fixed[i]; return f && OPEN[f.s - 1] + f.f === n.midi ? [f] : positions(n.midi, P.maxFret); });
-  const nodeCost = (n, p) => {
+  // opt.handTrack＝影片看到的把位軌跡：位置離手蓋住的範圍每遠 1 格罰 30 分（比任何一次移把位都貴＝離手最近的那條弦贏）；空弦不罰；手動指定（fixed）只剩一個候選、鎖定把位（lock）時不看影片
+  const HT = opt.handTrack && opt.handTrack.length ? opt.handTrack : null, H = HT ? notes.map(n => handAt(HT, n.t)) : null;
+  const nodeCost = (n, p, i) => {
     // 鎖定把位：框外（含空弦）罰 100＋每差 1 格 3 分，比任何一次移把位都貴＝框內有位置就一定用框內
     if (lock) { const out = !p.f ? lock : p.f < lock ? lock - p.f : p.f > lock + 4 ? p.f - lock - 4 : 0; return out ? 100 + 3 * out : 0; }
     let c = 0.04 * Math.max(0, 5 - p.f) + 0.04 * Math.max(0, p.f - 17) + (p.f === 0 ? 1.5 : 0);     // 主奏多半在 5–17 格
     const bend = Math.max(n.bend || 0, n.prebend || 0);
     if (bend) c += (p.s >= 4 ? 3 : 0) + (p.f < 5 ? 4 : p.f < 7 ? 1 : 0) + (p.f + bend > P.maxFret + 2 ? 5 : 0);   // 推弦：1–3 弦、高把位才合理
+    if (H && H[i] && p.f) c += 30 * Math.max(0, H[i].lo - p.f, p.f - H[i].hi);
     return c;
   };
   const step = (h, pa, pb, n, rest) => {
@@ -698,15 +762,15 @@ function finger(notes, P = DEFAULTS, opt = {}) {
   for (let i = 0; i < notes.length; i++) {
     const N = new Map();
     if (!C[i].length) { layers.push(null); L = null; continue; }
-    if (!L) C[i].forEach((p, c) => N.set(c * 32 + p.f, { cost: nodeCost(notes[i], p), c, prev: -1 }));
+    if (!L) C[i].forEach((p, c) => N.set(c * 32 + p.f, { cost: nodeCost(notes[i], p, i), c, prev: -1 }));
     else {
       const a = notes[i - 1], b = notes[i], rest = (b.k0 != null ? (b.k0 - a.k1) * DT : b.t - a.t - a.dur) > 0.6 ? 0.4 : 1;
       for (const [key, st] of L) C[i].forEach((p, c) => {
         const r = step(key % 32, C[i - 1][st.c], p, notes[i], rest); if (!r) return;
-        const cost = st.cost + r.c + nodeCost(notes[i], p), k2 = c * 32 + r.h, o = N.get(k2);
+        const cost = st.cost + r.c + nodeCost(notes[i], p, i), k2 = c * 32 + r.h, o = N.get(k2);
         if (!o || cost < o.cost) N.set(k2, { cost, c, prev: key });
       });
-      if (!N.size) C[i].forEach((p, c) => N.set(c * 32 + p.f, { cost: 1000 + nodeCost(notes[i], p), c, prev: -1 }));   // 技法限制排不出來（例如搥弦的兩個音隔太遠）：從這裡重新開始
+      if (!N.size) C[i].forEach((p, c) => N.set(c * 32 + p.f, { cost: 1000 + nodeCost(notes[i], p, i), c, prev: -1 }));   // 技法限制排不出來（例如搥弦的兩個音隔太遠）：從這裡重新開始
     }
     layers.push(N); L = N;
   }
@@ -782,7 +846,7 @@ function transcribe(pcm, sampleRate, options = {}) {
   const notes = seg.notes.filter(n => n.k1 - n.k0 >= 2);
   if (bp) snapOnsets(notes, bp, idx, P);
   for (const n of notes) { n.t = +(n.k0 * DT).toFixed(3); n.dur = +((n.k1 - n.k0) * DT).toFixed(3); }
-  finger(notes, P); lap('notes');
+  finger(notes, P, { handTrack: options.handTrack }); lap('notes');
   // 這段靠不靠得住：conf＝音符把握度的中位數（對的音多半 0.5 以上；主奏被樂團蓋住時掉到 0.5 上下、而且跟多抓的音分不開）、voiced＝有聲的比例
   const cs = notes.map(n => n.conf.note).sort((a, b) => a - b); let nv = 0; for (let f = 0; f < S.nF; f++) if (R.f0[f]) nv++;
   const quality = { conf: cs.length ? cs[cs.length >> 1] : 0, voiced: +(nv / Math.max(1, S.nF)).toFixed(3) };
@@ -801,7 +865,7 @@ function transcribe(pcm, sampleRate, options = {}) {
 }
 
 // 給不是模組的網頁用：listen_app/build.py 把每行開頭的 export 拿掉、包成一段普通 script，頁面從這裡拿
-globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, DEFAULTS, SR, HOP };
+globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, neckMap, handTrack, NECK_FRETS, DEFAULTS, SR, HOP };
 })();
   </script>
   <script id="lsAppSrc">
@@ -907,11 +971,11 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
       function positions(midi) { return ENGINE.positions(midi, MAXF); }
       // 指法路徑：交給引擎排（把位模型：手蓋四格、盡量不大跳；搥／勾／滑留在同一條弦；推弦排在推得動的位置）
       // D#6、E6 超過 1 弦 22 格：該音回 null
-      // opt.notes[i]＝那個音（拿時間和技法）；opt.fixed[i]＝手動選的位置（只留這一個候選）；opt.lock＝鎖定把位起始格，路徑優先待在 lock～lock+4 格
+      // opt.notes[i]＝那個音（拿時間和技法）；opt.fixed[i]＝手動選的位置（只留這一個候選）；opt.lock＝鎖定把位起始格，路徑優先待在 lock～lock+4 格；opt.handTrack＝影片看到的把位軌跡（看影片排弦）
       function bestPath(midis, opt) {
         opt = opt || {};
         const ns = midis.map(function (m, i) { const n = opt.notes && opt.notes[i] || {}; return { midi: m, t: n.t == null ? i * 0.3 : n.t, dur: n.dur || 0.2, tech: n.tech, bend: n.bend, prebend: n.prebend }; });
-        ENGINE.finger(ns, undefined, { fixed: opt.fixed, lock: opt.lock });
+        ENGINE.finger(ns, undefined, { fixed: opt.fixed, lock: opt.lock, handTrack: opt.handTrack });
         return ns.map(function (n) { return n.string ? { s: n.string, f: n.fret } : null; });
       }
       // ---------- 技法：tech＝這個音怎麼出來的（'h' 搥、'p' 勾、'/' 滑上、'\\' 滑下；沒有或 'pick'＝撥弦）、bend＝推幾個半音、release＝推上去再放回來、prebend＝先推好再彈（幾個半音）、vibrato＝顫音 ----------
@@ -1340,6 +1404,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
       const audio = new Audio();
       audio.preservesPitch = true; audio.mozPreservesPitch = true; audio.webkitPreservesPitch = true;
       const vid = $('lsFileVid');   // 電腦裡的影片檔（mode 'file'）
+      const hcv = $('lsHandCv'); let mpP = null, handJob = null, calPts = null, cvT = 0;   // 看影片排弦（程式在最後面；setMode、resetSong 一開始就會用到這些，所以宣告在這裡）
       vid.preservesPitch = true; vid.mozPreservesPitch = true; vid.webkitPreservesPitch = true;
       const me = function () { return st.mode === 'file' ? vid : audio; };
       let actx = null, yt = null, ytReady = false;
@@ -1384,7 +1449,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
         applyVol();
         if (m && /^貼網址/.test($('lsRecSt').textContent)) recMsg('');   // 一開始的提示：載入東西後就收掉
         $('lsLocal').hidden = !(m === 'audio' && st.hasAudio);
-        showOut();
+        handUI(); showOut();
       }
       // ---------- 音量：三種播放來源（嵌入的 YouTube、電腦裡的影片、錄音／音檔）一起設；存在 localStorage，全站共用 ----------
       // 「新分頁開影片」的聲音在另一個分頁，這裡管不到，滑桿只管錄音回放
@@ -1415,6 +1480,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
           all: st.all.map(function (n) { return [r3(n.t), r3(n.dur), n.midi, r3(n.amp || 1)]; }),
           tombs: st.tombs.map(function (x) { return [r3(x.t), x.midi]; }), at: Date.now()
         };
+        if (st.hand) rec.hand = st.hand;
         try { localStorage.setItem(KEY + st.id, JSON.stringify(rec)); $('lsForget').disabled = false; }
         catch (e) { status('存檔失敗（瀏覽器空間不夠？）：' + e.message); }
       }
@@ -1471,12 +1537,15 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
         st.all = (Array.isArray(rec.all) ? rec.all : []).filter(Array.isArray).map(function (x) { return { t: num(x[0], 0), dur: num(x[1], 0.1), midi: x[2] | 0, amp: num(x[3], 1) }; });
         st.tombs = (Array.isArray(rec.tombs) ? rec.tombs : []).filter(Array.isArray).map(function (x) { return { t: num(x[0], 0), midi: x[1] | 0 }; });
         st.chords = chords(st.all, st.bpm);
+        // 看影片排弦的琴頸三點和原始手部軌跡（舊存檔沒有這欄）
+        const h = rec.hand; st.hand = h && typeof h === 'object' ? { cal: ENGINE.neckMap(h.cal) ? h.cal : null, raw: Array.isArray(h.raw) ? h.raw.filter(Array.isArray) : null, r: Array.isArray(h.r) ? [num(h.r[0], 0), num(h.r[1], 0)] : null } : null;
+        st.htrack = st.hand && st.hand.cal && st.hand.raw ? ENGINE.handTrack(st.hand.raw, st.hand.cal) : null; handUI();
       }
       function resetSong() {
         st.mono = null; st.sr = 0; st.dur = 0; st.ra = st.rb = st.a = st.b = 0; st.map = []; st.notes = []; st.view = []; st.all = []; st.tombs = []; st.path = []; st.chords = []; st.chordLab = []; st.pc = []; st.warn = false;
         st.bpm = 0; st.engine = ''; st.lock = 0; st.cur = -1; st.title = ''; st.author = ''; st.ext = false; st.peaks = null; st.hasAudio = false; st.blob = null; $('lsDl').disabled = true;
         if (audio.src) { audio.pause(); URL.revokeObjectURL(audio.src); audio.removeAttribute('src'); }
-        clearVid(); st.vfile = false;
+        clearVid(); st.vfile = false; handStop(); st.hand = st.htrack = null;
         $('lsLock').value = '0'; $('lsWave').hidden = true; $('lsForget').disabled = true;
       }
       $('lsForget').addEventListener('click', function () {
@@ -1934,7 +2003,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
         st.view = st.hide ? st.notes.filter(function (n) { return !isLow(n, st.thr); }) : st.notes;
         $('lsLowN').textContent = low ? '把握度低的音 ' + low + ' 個' + (st.hide ? '（已隱藏）' : '（畫淡）') : '';
         st.chordLab = chordLabels(st.chords, st.view);
-        st.path = bestPath(st.view.map(function (n) { return n.midi; }), { notes: st.view, fixed: st.view.map(function (n) { return n.pos || n.hold; }), lock: st.lock });
+        st.path = bestPath(st.view.map(function (n) { return n.midi; }), { notes: st.view, fixed: st.view.map(function (n) { return n.pos || n.hold; }), lock: st.lock, handTrack: st.htrack });
         render();
       }
       function edited() { relayout(); draw(); save(); }
@@ -2235,7 +2304,152 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, D
           restoreAudio(last).then(function (got) { status(got ? '已載回上次的音檔和譜（' + st.notes.length + ' 個音）' : '已載回譜（' + st.notes.length + ' 個音）；音檔沒存到，要聽請再上傳一次'); });
         }
       })();
-      window.__LISTEN__ = { idb: idb, st: st, audio: audio, vid: vid, M: M, draw: draw, tick: tick, startRec: startRec, canRecTab: canRecTab, copyText: copyText, saveNow: saveNow, loadVideo: loadVideo, loadBlob: loadBlob, runBP: runBP, tabFill: tabFill, tabWin: function () { return tabWin; }, wkStop: wkStop, wkOn: function () { return !!wk; }, drawPitch: drawPitch, relayout: relayout, restore: restore, get yt() { return yt; }, get rec() { return rec; } };
+
+      // ---------- 看影片排弦：影片裡按弦的手在第幾格 → 決定每個音排在哪條弦（成本只在引擎的 finger 算一次）----------
+      // st.hand＝{ cal: 琴頸三點, raw: 原始手部軌跡（每張畫面每隻手四個指尖）, r: [掃過的起訖秒] }，跟專案一起存；兩者分開＝重點三點不用重掃影片。
+      // 手部偵測（MediaPipe HandLandmarker）只在按下〔看影片排弦〕時才載：程式和 wasm 從 jsdelivr、模型檔從 Google 官方儲存空間，版本釘死。畫面只在瀏覽器本機處理。
+      const MPV = '0.10.14', MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+      const HAND_DT = 0.25, TIPS = [8, 12, 16, 20];   // 每秒看 4 張（把位變化慢）；食指到小指的指尖
+      // 偵測放在背景執行緒：模型第一次跑要編譯 GPU 程式，在主執行緒會卡 4～5 秒（實測）；背景執行緒起不來才退回主執行緒。
+      // 背景那個掃完就關掉（還記憶體），下次要掃再開；主執行緒那個留著重複用。
+      const MP_BASE = CDN + '@mediapipe/tasks-vision@' + MPV;
+      const HAND_WK = 'let det = null;\nonmessage = async function (e) { const m = e.data; try {\n' +
+        '  if (m.init) { const v = await import(m.base + "/vision_bundle.mjs"), fs = await v.FilesetResolver.forVisionTasks(m.base + "/wasm");\n' +
+        '    const make = function (d) { return v.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: m.model, delegate: d }, runningMode: "IMAGE", numHands: 2 }); };\n' +
+        '    det = await (m.cpu ? make("CPU") : make("GPU").catch(function () { return make("CPU"); })); postMessage({ id: m.id }); return; }\n' +
+        '  const r = det.detect(m.bmp); m.bmp.close(); postMessage({ id: m.id, landmarks: r.landmarks });\n' +
+        '} catch (err) { postMessage({ id: m.id, err: String(err && err.message || err) }); } };\n';
+      function handWorker() {
+        return new Promise(function (res, rej) {
+          if (window.__LS_NO_WORKER__ || !window.Worker || !window.createImageBitmap) { rej(new Error('沒有背景執行緒')); return; }
+          const url = URL.createObjectURL(new Blob([HAND_WK], { type: 'text/javascript' })), w = new Worker(url); let pend = {}, seq = 0;
+          const fail = function (e) { const p = pend; pend = {}; Object.keys(p).forEach(function (k) { p[k][1](e); }); };
+          const call = function (msg, tr) { return new Promise(function (ok, no) { msg.id = ++seq; pend[msg.id] = [ok, no]; w.postMessage(msg, tr || []); }); };
+          w.onmessage = function (e) { const p = pend[e.data.id]; if (!p) return; delete pend[e.data.id]; if (e.data.err) p[1](new Error(e.data.err)); else p[0](e.data); };
+          w.onerror = function (e) { if (e.preventDefault) e.preventDefault(); fail(new Error('背景執行緒壞了')); };
+          const close = function () { w.terminate(); URL.revokeObjectURL(url); fail(new Error('已關閉')); mpP = null; };
+          call({ init: 1, base: MP_BASE, model: MP_MODEL, cpu: !!window.__LS_HAND_CPU__ }).then(function () {
+            res({ worker: true, close: close, detect: function (v) { return createImageBitmap(v).then(function (b) { return call({ bmp: b }, [b]); }); } });
+          }, function (e) { close(); rej(e); });
+        });
+      }
+      function handMain() {
+        return import(MP_BASE + '/vision_bundle.mjs').then(function (v) {
+          return v.FilesetResolver.forVisionTasks(MP_BASE + '/wasm').then(function (fs) {
+            const make = function (d) { return v.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: MP_MODEL, delegate: d }, runningMode: 'IMAGE', numHands: 2 }); };
+            return window.__LS_HAND_CPU__ ? make('CPU') : make('GPU').catch(function () { return make('CPU'); });
+          });
+        });
+      }
+      function loadHands() {
+        if (window.__LS_HANDS__) return Promise.resolve(window.__LS_HANDS__);   // 測試用：假的偵測器
+        if (!mpP) { const p = mpP = handWorker().catch(handMain); p.catch(function () { if (mpP === p) mpP = null; }); }
+        return mpP;
+      }
+      function handOn() { return st.mode === 'file' && vid.videoWidth > 0; }
+      function handUI() {
+        $('lsHand').hidden = !handOn(); $('lsHandCal').hidden = !(handOn() && st.hand && st.hand.cal); $('lsHandOff').hidden = !st.hand;
+        $('lsHand').textContent = handJob ? '取消看影片' : calPts ? '取消' : '看影片排弦';
+      }
+      // 影片畫面在元素裡的位置（object-fit: contain 會留黑邊）
+      function vidBox() {
+        const W = hcv.clientWidth, H = hcv.clientHeight, ar = vid.videoWidth / vid.videoHeight || 16 / 9, w = Math.min(W, H * ar), h = w / ar;
+        return { x: (W - w) / 2, y: (H - h) / 2, w: w, h: h, ar: ar };
+      }
+      // 畫點過的點；三點都有就畫推算出來的每一格銅條（有圓點的格寫上數字，一眼看得出準不準）
+      function drawNeck(pts) {
+        const dpr = window.devicePixelRatio || 1, B = vidBox(), g = hcv.getContext('2d');
+        hcv.width = Math.round(hcv.clientWidth * dpr); hcv.height = Math.round(hcv.clientHeight * dpr);
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const X = function (q) { return [B.x + q[0] * B.w, B.y + q[1] * B.h]; };
+        const M = pts.length === 3 ? ENGINE.neckMap({ ar: B.ar, p: pts }) : null;
+        if (M) {
+          const a = X(M.at(0)), b = X(M.at(12)), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L * L * 0.09, ny = (b[0] - a[0]) / L * L * 0.09;
+          g.lineWidth = 2; g.font = '12px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+          for (let n = 0; n <= 22; n++) {
+            const p = X(M.at(n)), dot = [3, 5, 7, 9, 12, 15, 17, 19, 21].indexOf(n) >= 0;
+            g.strokeStyle = n === 0 || n === 12 ? '#f5a623' : 'rgba(255,255,255,0.85)';
+            g.beginPath(); g.moveTo(p[0] - nx, p[1] - ny); g.lineTo(p[0] + nx, p[1] + ny); g.stroke();
+            if (dot) { g.fillStyle = '#000'; g.fillText(String(n), p[0] + nx * 1.5 + 1, p[1] + ny * 1.5 + 1); g.fillStyle = '#fff'; g.fillText(String(n), p[0] + nx * 1.5, p[1] + ny * 1.5); }
+          }
+        }
+        pts.forEach(function (q) { const p = X(q); g.fillStyle = '#f5a623'; g.strokeStyle = '#000'; g.lineWidth = 1; g.beginPath(); g.arc(p[0], p[1], 5, 0, 6.3); g.fill(); g.stroke(); });
+      }
+      function neckShow(pts, ms) {
+        clearTimeout(cvT); hcv.hidden = false; drawNeck(pts);
+        if (ms) cvT = setTimeout(function () { if (!calPts && !handJob) hcv.hidden = true; }, ms);
+      }
+      const CAL_ASK = ['在影片上點：上弦枕（琴頭那端、弦開始的地方）', '再點：第 12 格靠琴身那條銅條（12 格＝有兩個圓點那格）', '再點：第 19 格靠琴身那條銅條'];
+      function calStart() {
+        if (!handOn()) return;
+        M.pause(); calPts = []; hcv.classList.add('on'); neckShow(st.hand && st.hand.cal ? st.hand.cal.p : []); status(CAL_ASK[0]); handUI();
+      }
+      function calEnd() { calPts = null; hcv.classList.remove('on'); handUI(); }
+      hcv.addEventListener('click', function (e) {
+        if (!calPts) return;
+        const r = hcv.getBoundingClientRect(), B = vidBox(), q = [(e.clientX - r.left - B.x) / B.w, (e.clientY - r.top - B.y) / B.h];
+        if (q[0] < 0 || q[0] > 1 || q[1] < 0 || q[1] > 1) return;
+        calPts.push([r3(q[0]), r3(q[1])]); neckShow(calPts);
+        if (calPts.length < 3) { status(CAL_ASK[calPts.length]); return; }
+        const cal = { ar: r3(B.ar), n: ENGINE.NECK_FRETS, p: calPts };
+        if (!ENGINE.neckMap(cal)) { calPts = []; neckShow([]); status('這三點對不上（第 12 格要在上弦枕和第 19 格中間）。' + CAL_ASK[0]); return; }
+        st.hand = { cal: cal, raw: st.hand && st.hand.raw || null, r: st.hand && st.hand.r || null };
+        calEnd(); handRun();
+      });
+      // 要看的範圍：A-B（沒設就從頭），最長 5 分鐘（跟抓音一樣）
+      function handRange() { const a = st.b > st.a ? st.a : 0, b = st.b > st.a ? st.b : M.dur(); return [a, Math.min(b, a + 300)]; }
+      function handApply(say) {
+        const h = st.hand;
+        st.htrack = h && h.cal && h.raw ? ENGINE.handTrack(h.raw, h.cal) : null;
+        handUI(); edited();
+        if (say && h && h.r) status(st.htrack && st.htrack.length ? '照影片排好了（' + (Math.round((h.r[1] - h.r[0]) / HAND_DT) + 1) + ' 張畫面裡 ' + st.htrack.length + ' 張看得到按弦的手）' : '影片裡沒看到按在琴頸上的手：弦格照原本的排法');
+      }
+      // 掃影片：另開一個不出聲的 <video> 逐張跳（不動正在播的那個），每張等 seeked 才偵測＝中間都會讓出主執行緒
+      async function handScan(t0, t1) {
+        const job = handJob = { stop: false }, done = function () { if (handJob === job) handJob = null; handUI(); };
+        handUI(); status('載入看影片用的模型…');
+        let det, v = null;
+        try { det = await loadHands(); }
+        catch (e) { done(); status('看影片用的模型載不下來（要連得上網路）。其他功能照常，弦格照原本的排法。'); return null; }
+        try {
+          v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
+          const wait = function (ev, set) { return new Promise(function (res, rej) { const tm = setTimeout(function () { rej(new Error('影片沒有回應')); }, 8000); v['on' + ev] = function () { clearTimeout(tm); res(); }; v.onerror = function () { clearTimeout(tm); rej(new Error('影片讀不到')); }; set(); }); };
+          await wait('loadeddata', function () { v.src = vid.currentSrc || vid.src; });
+          const raw = [], n = Math.max(1, Math.round((t1 - t0) / HAND_DT)), T0 = performance.now(); let tDet = 0, tFirst = 0;
+          for (let i = 0; i <= n && !job.stop; i++) {
+            const t = t0 + i * HAND_DT;
+            await wait('seeked', function () { v.currentTime = Math.min(t, Math.max(0, (v.duration || t) - 0.05)); });
+            const d0 = performance.now(), res = await det.detect(v), fr = [Math.round(t * 100) / 100]; tDet += performance.now() - d0; if (!i) tFirst = tDet;
+            (res && res.landmarks || []).forEach(function (h) { const a = []; TIPS.forEach(function (k) { a.push(Math.round(h[k].x * 1000), Math.round(h[k].y * 1000)); }); fr.push(a); });
+            if (fr.length > 1) raw.push(fr);
+            if (i % 4 === 0) status('看影片中 ' + Math.round(i / n * 100) + '%（再按一次取消）');
+          }
+          st.perfHand = { sec: t1 - t0, frames: n + 1, ms: Math.round(performance.now() - T0), detMs: Math.round(tDet), firstMs: Math.round(tFirst), hands: raw.length, worker: !!det.worker };   // 不存檔、不顯示；量時間用
+          if (job.stop) { status('已取消看影片'); return null; }
+          return raw;
+        } catch (e) { if (!job.stop) status('看影片失敗：' + e.message + '。弦格照原本的排法。'); return null; }
+        finally { if (v) { v.onseeked = v.onloadeddata = v.onerror = null; v.removeAttribute('src'); v.load(); } if (det.worker) det.close(); done(); }
+      }
+      // 有三點了：範圍沒掃過才掃，掃過就直接重排
+      function handRun() {
+        const h = st.hand, R = handRange(), id = st.id;
+        if (!h || !h.cal) return;
+        neckShow(h.cal.p);
+        if (h.raw && h.r && h.r[0] <= R[0] + 0.01 && h.r[1] >= R[1] - 0.01) { handApply(true); neckShow(h.cal.p, 4000); return; }
+        handScan(R[0], R[1]).then(function (raw) {
+          if (st.id === id && st.hand && raw) { st.hand.raw = raw; st.hand.r = [r3(R[0]), r3(R[1])]; handApply(true); }
+          if (st.hand && st.hand.cal && handOn()) neckShow(st.hand.cal.p, 4000); else hcv.hidden = true;
+        });
+      }
+      function handStop() { if (handJob) handJob.stop = true; if (calPts) calEnd(); clearTimeout(cvT); hcv.hidden = true; }
+      $('lsHand').addEventListener('click', function () {
+        if (handJob) { handJob.stop = true; return; }
+        if (calPts) { calEnd(); hcv.hidden = true; status(''); return; }
+        if (st.hand && st.hand.cal) handRun(); else calStart();
+      });
+      $('lsHandCal').addEventListener('click', function () { if (!handJob) calStart(); });
+      $('lsHandOff').addEventListener('click', function () { handStop(); st.hand = null; handApply(); status('不看影片了：弦格照原本的排法'); });
+      window.__LISTEN__ = { handRun: handRun, calStart: calStart, idb: idb, st: st, audio: audio, vid: vid, M: M, draw: draw, tick: tick, startRec: startRec, canRecTab: canRecTab, copyText: copyText, saveNow: saveNow, loadVideo: loadVideo, loadBlob: loadBlob, runBP: runBP, tabFill: tabFill, tabWin: function () { return tabWin; }, wkStop: wkStop, wkOn: function () { return !!wk; }, drawPitch: drawPitch, relayout: relayout, restore: restore, get yt() { return yt; }, get rec() { return rec; } };
     })();
   </script>
 </body>
