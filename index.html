@@ -611,6 +611,13 @@
     <span class="ls-entry-go">開啟 →</span>
   </a>
   </section>
+  <section class="tab-panel" id="tab-10" role="tabpanel" data-tab="10" hidden>
+  <a class="ls-entry" id="cmEntry" href="chordmap.html">
+    <b>和弦地圖</b>
+    <span>選起點和弦、終點和弦 → 圖上亮出怎麼走過去，每一步附按法、可以播放。</span>
+    <span class="ls-entry-go">開啟 →</span>
+  </a>
+  </section>
   <script id="course-data">
 // 吉他指法庫 課程內容 v3（tab2–tab6＋延伸 tab7）。由 gen_course.js 產生，格式依規格 6.9＋v2＋v3 修訂（D 節介面）。
 window.COURSE = {
@@ -7663,8 +7670,8 @@ window.COURSE = {
     }
 
     // ---------- 分頁、課程地圖、每天 30 分鐘 ----------
-    const TAB_NAMES = { 1: '指法庫', 2: '指板地圖', 3: '大調＋自然小調', 4: '三和弦琶音', 5: '五聲音階', 6: '即興應用', 7: '延伸音階', 8: 'Capo移調', 9: '聽音扒譜' };
-    const TOOL_TABS = [8, 9];   // 工具分頁（頁面有 #tab-N 才加）：不是課程，不進課程地圖、週數、進度
+    const TAB_NAMES = { 1: '指法庫', 2: '指板地圖', 3: '大調＋自然小調', 4: '三和弦琶音', 5: '五聲音階', 6: '即興應用', 7: '延伸音階', 8: 'Capo移調', 9: '聽音扒譜', 10: '和弦地圖' };
+    const TOOL_TABS = [8, 9, 10];   // 工具分頁（頁面有 #tab-N 才加）：不是課程，不進課程地圖、週數、進度
     const TABS = [1, 2, 3, 4, 5, 6];   // COURSE 有 tab 7 以上（延伸階段）時，init 補進來
     function stagePct(st) {
       const exs = (st.exercises || []).filter(function (ex) { return !ex.optional; });   // 補充／延伸題（optional）不算進度
@@ -7687,7 +7694,7 @@ window.COURSE = {
       document.querySelectorAll('.tab-panel').forEach(function (p) { p.hidden = +p.dataset.tab !== n; });
       document.querySelectorAll('#tabbar button').forEach(function (b) { b.setAttribute('aria-selected', String(+b.dataset.tab === n)); });
       document.querySelectorAll('.cm-cell').forEach(function (c) { c.classList.toggle('current', +c.dataset.tab === n); });
-      document.body.className = document.body.className.replace(/\btab-\d\b/g, '').trim() + ' tab-' + n;
+      document.body.className = document.body.className.replace(/\btab-\d+\b/g, '').trim() + ' tab-' + n;
       ui.tab = n;
       saveUi();
     }

@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>和弦地圖｜吉他指法庫</title>
+  <style>
+    /* v8 去 Capo 移調（tab1 底部）：只用站上原本的棕色系；頁面沒有暗色版，這塊固定亮色、表單元件不跟系統變暗 */
+    .capo-tool { color-scheme: light; max-width: 1100px; margin: 20px auto 0; background: #fff; color: #3e2723; border-radius: 10px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    .capo-tool h3 { margin: 0 0 10px; color: #5d4037; font-size: 16px; }
+    .capo-tool textarea { width: 100%; min-height: 160px; padding: 10px; border: 1px solid #d7ccc8; border-radius: 6px; background: #faf8f5; color: #3e2723;
+      font: 14px/1.5 Consolas, Menlo, 'Courier New', monospace; resize: vertical; }
+    .capo-tool textarea:focus { outline: none; border-color: #8d6e63; background: #fff; }
+    .cp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+    .cp-row button { background: #fff; color: #6d4c41; border: 1px solid #d7ccc8; }
+    .cp-row button:hover { background: #6d4c41; color: #fff; border-color: #6d4c41; }
+    .cp-row .cp-go { background: #8d6e63; color: #fff; border-color: #8d6e63; }
+    .cp-row .cp-go:hover { background: #6d4c41; }
+    .cp-capo { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: #5d4037; }
+    .cp-capo input { width: 64px; }
+    .cp-status { font-size: 13px; color: #8d6e63; }
+    .cp-out { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+    .cp-sheet { flex: 1 1 420px; min-width: 0; max-width: 100%; overflow-x: auto; background: #faf8f5; border: 1px solid #ece5e0; border-radius: 8px; padding: 10px 12px;
+      font: 15px/1.45 Consolas, Menlo, 'Courier New', monospace; color: #3e2723; }
+    .cp-ln { white-space: pre; min-height: 1.45em; }
+    .cp-w { display: inline-block; width: 2ch; text-align: center; }   /* 中日文一字佔 2 欄，跟和弦行的欄位對齊 */
+    .cp-ch { color: #1e5aa8; font-weight: bold; }
+    .cp-bad { background: #fff176; color: #3e2723; outline: 1px solid #f9a825; }
+    .cp-grid { flex: 0 1 330px; display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; }
+    .cp-dg { display: block; background: #fff; }
+    .cp-dg-name { font: bold 13px 'Segoe UI', sans-serif; fill: #3e2723; }
+    .cp-dg-ln { stroke: #5d4037; }
+    .cp-dg-fr { font: 10px 'Segoe UI', sans-serif; fill: #6d4c41; }
+    .cp-dg-mk { font: 11px 'Segoe UI', sans-serif; fill: #5d4037; }
+    .cp-dg-open { fill: none; stroke: #5d4037; stroke-width: 1.3; }
+    .cp-dg-fg { font: bold 9px 'Segoe UI', sans-serif; fill: #fff; stroke: #3e2723; stroke-width: 2px; paint-order: stroke; }
+    @media (max-width: 600px) {
+      .capo-tool { padding: 12px; }
+      .cp-sheet { flex-basis: 100%; font-size: 13px; }
+      .cp-grid { flex-basis: 100%; }
+    }
+    /* 和弦地圖（獨立頁）：跟聽音扒譜同一套深藍黑底＋金橘強調；四種性質的顏色取自原站的手指色 */
+    :root { color-scheme: dark; --ls-bg: #0b1322; --ls-card: #13203a; --ls-line: #2a3a5c; --ls-fg: #e8edf6; --ls-dim: #a9b6cc; --ls-acc: #f5a623; --ls-acc2: #ffcf70;
+      --qM: #ffcf70; --qD: #ff7043; --qA: #ce93d8; --qm: #64b5f6; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--ls-bg); color: var(--ls-fg); font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif; }
+    .ap-head { display: flex; align-items: center; gap: 16px; max-width: 1200px; margin: 0 auto; padding: 8px 16px 0; }
+    .ap-head h1 { margin: 0; font-size: 20px; line-height: 26px; color: var(--ls-acc); }
+    .ap-back { color: var(--ls-dim); text-decoration: none; font-size: 14px; white-space: nowrap; }
+    .ap-back:hover, .ap-back:focus-visible { color: var(--ls-acc2); }
+    .cm-tool { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-start; max-width: 1200px; margin: 0 auto; padding: 8px 16px 24px; }
+    .cm-map { flex: 0 1 600px; min-width: 0; }
+    .cm-side { flex: 1 1 340px; min-width: 0; }
+    .cm-hint { margin: 0 0 4px; min-height: 1.4em; font-size: 14px; color: var(--ls-dim); }
+    .cm-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--ls-dim); }
+    .cm-legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .cm-legend svg { width: 16px; height: 16px; }
+    .cm-svg { display: block; width: 100%; height: auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+    .cm-ring { fill: none; stroke: var(--ls-line); stroke-width: 1; stroke-dasharray: 2 4; }
+    .cm-node { cursor: pointer; outline: none; }
+    .cm-hit { fill: transparent; }
+    .cm-node > :nth-child(2), .cm-legend svg > * { fill: var(--ls-card); stroke-width: 2.5; }
+    .cm-node text { font: bold 11px system-ui, 'Segoe UI', sans-serif; fill: var(--ls-fg); pointer-events: none; }
+    .qM > :nth-child(2), .cm-legend .qM > * { stroke: var(--qM); }
+    .qD > :nth-child(2), .cm-legend .qD > * { stroke: var(--qD); }
+    .qA > :nth-child(2), .cm-legend .qA > * { stroke: var(--qA); }
+    .qm > :nth-child(2), .cm-legend .qm > * { stroke: var(--qm); }
+    .cm-node.dim { opacity: 0.22; }
+    .cm-node.on.qM > :nth-child(2) { fill: var(--qM); } .cm-node.on.qD > :nth-child(2) { fill: var(--qD); }
+    .cm-node.on.qA > :nth-child(2) { fill: var(--qA); } .cm-node.on.qm > :nth-child(2) { fill: var(--qm); }
+    .cm-node.on text { fill: #1a1205; }
+    .cm-node.start > :nth-child(2), .cm-node.end > :nth-child(2) { stroke: #fff; stroke-width: 3.5; }
+    .cm-node.now > :nth-child(2) { stroke: #fff; stroke-width: 5; }
+    .cm-node:focus-visible > :nth-child(2) { stroke: #fff; stroke-dasharray: 3 2; }
+    .cm-e-next { fill: none; stroke: var(--ls-dim); stroke-width: 1.3; opacity: 0.7; }
+    .cm-e-path { fill: none; stroke: var(--ls-acc); stroke-width: 3; }
+    .cm-arrow { fill: var(--ls-dim); } .cm-arrow-p { fill: var(--ls-acc); }
+    .cm-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .cm-tool button, .cm-tool select { font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--ls-line); background: var(--ls-card); color: var(--ls-fg); cursor: pointer; }
+    .cm-tool button:hover { border-color: var(--ls-acc); }
+    .cm-tool button:disabled { opacity: 0.45; cursor: default; }
+    .cm-tool .cm-go { background: var(--ls-acc); border-color: var(--ls-acc); color: #1a1205; font-weight: bold; }
+    .cm-volw { display: inline-flex; align-items: center; gap: 6px; }
+    .cm-volw input { width: 90px; accent-color: var(--ls-acc); }
+    .cm-volv { width: 3.2em; font-size: 13px; color: var(--ls-dim); white-space: nowrap; }
+    .cm-routes { display: flex; flex-direction: column; gap: 6px; }
+    .cm-tool .cm-route { text-align: left; font-weight: bold; }
+    .cm-tool .cm-route.on { border-color: var(--ls-acc); color: var(--ls-acc2); background: #1c2a47; }
+    .cm-steps { margin: 10px 0 0; padding-left: 1.4em; font-size: 14px; line-height: 1.5; }
+    .cm-steps li { margin-bottom: 2px; }
+    .cm-steps b { color: var(--ls-acc2); margin-right: 8px; white-space: nowrap; }
+    .cm-steps span { color: var(--ls-dim); }
+    .cm-dgs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .cm-dg { border-radius: 8px; overflow: hidden; outline: 3px solid transparent; }
+    .cm-dg.now { outline-color: var(--ls-acc); }
+    @media (max-width: 600px) {
+      .ap-head, .cm-tool { padding-left: 8px; padding-right: 8px; }
+      .cm-map, .cm-side { flex-basis: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header class="ap-head">
+    <a class="ap-back" href="index.html">← 回吉他指法庫</a>
+    <h1>和弦地圖</h1>
+  </header>
+  <main class="cm-tool" id="cmTool">
+    <div class="cm-map">
+      <p class="cm-hint" id="cmHint" role="status"></p>
+      <div class="cm-legend" aria-label="圖例">
+        <span><svg viewBox="-19 -19 38 38" class="qM"><circle r="16"/></svg>大三</span>
+        <span><svg viewBox="-19 -19 38 38" class="qD"><polygon points="0,-18 18,0 0,18 -18,0"/></svg>屬七</span>
+        <span><svg viewBox="-19 -19 38 38" class="qA"><polygon points="-8,-15 8,-15 17,0 8,15 -8,15 -17,0"/></svg>增三</span>
+        <span><svg viewBox="-19 -19 38 38" class="qm"><rect x="-14" y="-14" width="28" height="28" rx="6"/></svg>小三</span>
+      </div>
+      <svg id="cmSvg" class="cm-svg" viewBox="-195 -195 390 390" role="group" aria-label="和弦地圖：外圈到內圈是屬七、大三、增三、小三">
+        <defs>
+          <marker id="cmArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="cm-arrow"/></marker>
+          <marker id="cmArrowP" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="cm-arrow-p"/></marker>
+        </defs>
+      </svg>
+    </div>
+    <div class="cm-side">
+      <div class="cm-row">
+        <button type="button" id="cmPlay" class="cm-go">▶ 播放</button>
+        <select id="cmSpeed" aria-label="每個和弦幾秒">
+          <option value="1">每個 1 秒</option>
+          <option value="2" selected>每個 2 秒</option>
+          <option value="3">每個 3 秒</option>
+        </select>
+        <span class="cm-volw"><button type="button" id="cmMute" aria-pressed="false" aria-label="靜音" title="靜音／取消靜音">🔊</button><input type="range" id="cmVol" min="0" max="100" step="1" value="100" aria-label="音量" title="音量"><span class="cm-volv" id="cmVolV">100%</span></span>
+      </div>
+      <div class="cm-row">
+        <button type="button" id="cmSwap">⇄ 交換起終點</button>
+        <button type="button" id="cmClear">清除</button>
+      </div>
+      <div class="cm-routes" id="cmRoutes"></div>
+      <ol class="cm-steps" id="cmSteps" hidden></ol>
+      <div class="cm-dgs" id="cmDiagrams"></div>
+    </div>
+  </main>
+  <script id="cmPreset">
+    const FINGER_COLORS = {1:'#ff7043',2:'#66bb6a',3:'#42a5f5',4:'#ab47bc','T':'#78909c','O':'#fff','X':'#3e2723'};
+    const PRESET_CHORDS = {
+      'C': {0:{fret:0,finger:'O'},1:{fret:1,finger:1},2:{fret:0,finger:'O'},3:{fret:2,finger:2},4:{fret:3,finger:3},5:{fret:0,finger:'X'}},
+      'G': {0:{fret:3,finger:3},1:{fret:0,finger:'O'},2:{fret:0,finger:'O'},3:{fret:0,finger:'O'},4:{fret:2,finger:1},5:{fret:3,finger:2}},
+      'D': {0:{fret:2,finger:2},1:{fret:3,finger:3},2:{fret:2,finger:1},3:{fret:0,finger:'O'},4:{fret:0,finger:'X'},5:{fret:0,finger:'X'}},
+      'A': {0:{fret:0,finger:'O'},1:{fret:2,finger:3},2:{fret:2,finger:2},3:{fret:2,finger:1},4:{fret:0,finger:'O'},5:{fret:0,finger:'X'}},
+      'E': {0:{fret:0,finger:'O'},1:{fret:0,finger:'O'},2:{fret:1,finger:1},3:{fret:2,finger:3},4:{fret:2,finger:2},5:{fret:0,finger:'O'}},
+      'F': {0:{fret:1,finger:1},1:{fret:1,finger:1},2:{fret:2,finger:2},3:{fret:3,finger:4},4:{fret:3,finger:3},5:{fret:1,finger:1}},
+      'Am': {0:{fret:0,finger:'O'},1:{fret:1,finger:1},2:{fret:2,finger:3},3:{fret:2,finger:2},4:{fret:0,finger:'O'},5:{fret:0,finger:'X'}},
+      'Em': {0:{fret:0,finger:'O'},1:{fret:0,finger:'O'},2:{fret:0,finger:'O'},3:{fret:2,finger:3},4:{fret:2,finger:2},5:{fret:0,finger:'O'}},
+      'Dm': {0:{fret:1,finger:1},1:{fret:3,finger:3},2:{fret:2,finger:2},3:{fret:0,finger:'O'},4:{fret:0,finger:'X'},5:{fret:0,finger:'X'}},
+      'G7': {0:{fret:1,finger:1},1:{fret:0,finger:'O'},2:{fret:0,finger:'O'},3:{fret:0,finger:'O'},4:{fret:2,finger:2},5:{fret:3,finger:3}},
+      'C7': {0:{fret:0,finger:'O'},1:{fret:1,finger:1},2:{fret:3,finger:4},3:{fret:2,finger:2},4:{fret:3,finger:3},5:{fret:0,finger:'X'}},
+      'A7': {0:{fret:0,finger:'O'},1:{fret:2,finger:2},2:{fret:0,finger:'O'},3:{fret:2,finger:1},4:{fret:0,finger:'O'},5:{fret:0,finger:'X'}},
+      'Bm': {0:{fret:2,finger:1},1:{fret:3,finger:2},2:{fret:4,finger:4},3:{fret:4,finger:3},4:{fret:2,finger:1},5:{fret:0,finger:'X'}},
+      'B7': {0:{fret:2,finger:4},1:{fret:0,finger:'O'},2:{fret:2,finger:3},3:{fret:1,finger:1},4:{fret:2,finger:2},5:{fret:0,finger:'X'}},
+      'Fmaj7': {0:{fret:0,finger:'O'},1:{fret:1,finger:1},2:{fret:2,finger:2},3:{fret:3,finger:3},4:{fret:0,finger:'X'},5:{fret:0,finger:'X'}},
+      'Cmaj7': {0:{fret:0,finger:'O'},1:{fret:0,finger:'O'},2:{fret:0,finger:'O'},3:{fret:2,finger:2},4:{fret:3,finger:3},5:{fret:0,finger:'X'}}
+    };
+  </script>
+  <script id="cmCapo">
+    // ==================== v8 去 Capo 移調（tab1 底部）====================
+    // 核心（解析、移調、和弦行對位、按法產生與自檢）不碰 DOM，node 也能跑（capo_selfcheck.mjs）；畫面接線在最下面。
+    (function () {
+      const SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+      const FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+      const LETTER = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+      const OPEN = [40, 45, 50, 55, 59, 64];   // 6 弦→1 弦的空弦 MIDI
+      // 和弦字尾 → 從根音算的半音
+      const Q = {
+        '': [0, 4, 7], 'M': [0, 4, 7], 'maj': [0, 4, 7], 'm': [0, 3, 7], 'min': [0, 3, 7], '-': [0, 3, 7],
+        '5': [0, 7], '6': [0, 4, 7, 9], 'm6': [0, 3, 7, 9], '7': [0, 4, 7, 10], 'maj7': [0, 4, 7, 11], 'M7': [0, 4, 7, 11], 'Maj7': [0, 4, 7, 11], 'ma7': [0, 4, 7, 11],
+        'm7': [0, 3, 7, 10], 'min7': [0, 3, 7, 10], '-7': [0, 3, 7, 10], 'mmaj7': [0, 3, 7, 11], 'mM7': [0, 3, 7, 11], 'm(maj7)': [0, 3, 7, 11],
+        'dim': [0, 3, 6], 'o': [0, 3, 6], '°': [0, 3, 6], 'dim7': [0, 3, 6, 9], 'o7': [0, 3, 6, 9], '°7': [0, 3, 6, 9],
+        'm7b5': [0, 3, 6, 10], 'm7-5': [0, 3, 6, 10], 'ø': [0, 3, 6, 10], 'ø7': [0, 3, 6, 10],
+        'aug': [0, 4, 8], '+': [0, 4, 8], '7#5': [0, 4, 8, 10], '+7': [0, 4, 8, 10], 'aug7': [0, 4, 8, 10],
+        'sus2': [0, 2, 7], 'sus4': [0, 5, 7], 'sus': [0, 5, 7], '7sus4': [0, 5, 7, 10], '7sus': [0, 5, 7, 10],
+        'add9': [0, 2, 4, 7], 'add2': [0, 2, 4, 7], 'madd9': [0, 2, 3, 7], '9': [0, 2, 4, 7, 10], 'maj9': [0, 2, 4, 7, 11], 'm9': [0, 2, 3, 7, 10]
+      };
+      const RE = /^([A-G])([#b♯♭]?)([^/]*)(?:\/([A-G])([#b♯♭]?))?$/;
+      const acc = function (a) { return a === '#' || a === '♯' ? 1 : a === 'b' || a === '♭' ? -1 : 0; };
+      function parseChord(tok) {
+        const m = RE.exec(tok);
+        if (!m || !Object.prototype.hasOwnProperty.call(Q, m[3])) return null;
+        const root = (LETTER[m[1]] + acc(m[2]) + 12) % 12;
+        const bass = m[4] ? (LETTER[m[4]] + acc(m[5]) + 12) % 12 : root;
+        return { root: root, suf: m[3], bass: bass, slash: !!m[4], iv: Q[m[3]] };
+      }
+      // 和弦的音集合（含斜線低音）與低音
+      function chordPcs(c) {
+        const s = c.iv.map(function (x) { return (c.root + x) % 12; });
+        if (s.indexOf(c.bass) < 0) s.push(c.bass);
+        return s.sort(function (a, b) { return a - b; });
+      }
+      function nameOf(c, flats) {
+        const N = flats ? FLAT : SHARP;
+        return N[c.root] + c.suf + (c.slash ? '/' + N[c.bass] : '');
+      }
+      // 調號：大調根音 pc（小調換成關係大調）在升號系統（G D A E B F# C#）用 #，其他用 b；F#／Gb 照原本寫法
+      const SHARP_MAJ = [7, 2, 9, 4, 11, 6];   // G D A E B F#（沒寫 Key 時 Db 用 b）
+      function keyFlats(keyStr) {
+        const m = /^([A-G])([#b♯♭]?)(m(?!aj))?/.exec(keyStr || '');
+        if (!m) return null;
+        let pc = (LETTER[m[1]] + acc(m[2]) + 12) % 12;
+        if (m[3]) pc = (pc + 3) % 12;
+        if (pc === 6 || pc === 1) return acc(m[2]) < 0;   // 照 Key 的寫法：Gb／Db／Ebm／Bbm 用 b，F#／C#／D#m／A#m 用 #
+        return SHARP_MAJ.indexOf(pc) < 0;
+      }
+      // 沒寫 Key：用移調後的和弦根音猜大調（順階和弦根音命中最多者），再照上面規則
+      const DIA = [0, 2, 4, 5, 7, 9, 11];
+      function guessFlats(chords) {
+        let best = 0, bestScore = -1;
+        for (let k = 0; k < 12; k++) {
+          let s = 0;
+          chords.forEach(function (c, i) { if (DIA.indexOf((c.root - k + 12) % 12) >= 0) s += 1; if (i === 0 && c.root === k) s += 0.5; if ((c.root - k + 12) % 12 === 0) s += 0.3; });
+          if (s > bestScore) { bestScore = s; best = k; }
+        }
+        return SHARP_MAJ.indexOf(best) < 0;
+      }
+      function transpose(c, n) { return { root: (c.root + n) % 12, suf: c.suf, bass: (c.bass + n) % 12, slash: c.slash, iv: c.iv }; }
+
+      // ---------- 和弦行 ----------
+      const HEAD = /\b(tuning|key|capo)\s*[:：]/i;   // 「Tuning: E A D G B E · Key: Eb」這種標頭行不是和弦行
+      const PASS = /^(\||\|\||:\|\||\|\|:|\(?x\d+\)?|N\.?C\.?|-+|%|\/+)$/i;   // 小節線、反覆記號：不算和弦也不擋
+      function tokens(line) {
+        const out = [], re = /\S+/g; let m;
+        while ((m = re.exec(line))) out.push({ t: m[0], col: m.index });
+        return out;
+      }
+      // 全部 token 都是和弦（小節線等可夾雜）＝和弦行；一半以上是和弦且沒有中日文＝和弦行但有看不懂的 token（標黃色）
+      function classify(line) {
+        const ts = tokens(line);
+        if (!ts.length || /[　-鿿＀-￯]/.test(line) || /^\s*\[.*\]\s*$/.test(line) || HEAD.test(line)) return null;
+        let ch = 0, bad = 0;
+        ts.forEach(function (x) { x.c = parseChord(x.t); if (x.c) ch++; else if (!PASS.test(x.t)) { x.bad = true; bad++; } });
+        if (!ch) return null;
+        return ch > bad ? ts : null;
+      }
+      // 換和弦名、維持起始欄位；被前一個擠到就往後推，至少留一格
+      function layoutLine(ts, n, flats) {
+        let s = '', parts = [];
+        ts.forEach(function (x) {
+          const t = x.c ? nameOf(transpose(x.c, n), flats) : x.t;
+          let col = Math.max(x.col, s.length ? s.length + 1 : 0);
+          s += ' '.repeat(col - s.length) + t;
+          parts.push({ t: t, col: col, chord: !!x.c, bad: !!x.bad });
+        });
+        return { text: s, parts: parts };
+      }
+      function findCapo(text) {
+        const m = /(?:capo|移調夾|變調夾|夾)\s*[:：]?\s*(?:第\s*)?(\d{1,2})/i.exec(text);
+        return m && +m[1] <= 11 ? +m[1] : null;
+      }
+      function findKey(text) { const m = /\bkey\s*[:：]\s*([A-G][#b♯♭]?m?)/i.exec(text); return m ? m[1] : null; }
+      // 整份譜：回傳每一行（type: chord／text）＋用到的和弦（移調後、依出現順序、不重複）
+      function convert(text, capo) {
+        const n = ((+capo || 0) % 12 + 12) % 12, lines = text.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
+        const cls = lines.map(classify), all = [];
+        cls.forEach(function (ts) { if (ts) ts.forEach(function (x) { if (x.c) all.push(transpose(x.c, n)); }); });
+        const k = findKey(text), kf = k === null ? null : keyFlats(k);
+        const flats = kf === null ? guessFlats(all) : kf;
+        const used = [], seen = {};
+        const out = lines.map(function (ln, i) {
+          const ts = cls[i];
+          if (!ts) {
+            let t = ln;
+            if (n) t = t.replace(/(capo\s*[:：]?\s*)(?:第\s*)?\d{1,2}(?:st|nd|rd|th)?(?:\s*fret)?/i, '$1none');
+            return { type: 'text', text: t };
+          }
+          const L = layoutLine(ts, n, flats);
+          L.parts.forEach(function (p) { if (p.chord && !seen[p.t]) { seen[p.t] = 1; used.push(p.t); } });
+          return { type: 'chord', text: L.text, parts: L.parts };
+        });
+        return { lines: out, used: used, flats: flats, capo: n, key: k };
+      }
+
+      // ---------- 按法 ----------
+      // 一個按法＝6 弦→1 弦的格數（-1＝不彈、0＝空弦）＋手指（0 空弦、1–4）
+      function notesOf(frets) { const r = []; frets.forEach(function (f, s) { if (f >= 0) r.push(OPEN[s] + f); }); return r; }
+      function check(v, c) {   // 自檢：音集合＝和弦定義音集合、最低音＝低音
+        const ns = notesOf(v.frets);
+        if (ns.length < 3) return false;
+        const set = {}; ns.forEach(function (x) { set[x % 12] = 1; });
+        const want = chordPcs(c);
+        const got = Object.keys(set).map(Number).sort(function (a, b) { return a - b; });
+        return got.join() === want.join() && Math.min.apply(null, ns) % 12 === c.bass;
+      }
+      // 指法：照格數由低到高、同格由低音弦到高音弦依序 1、2、3、4；按不下（超過 4 指）或最低格有 3 條以上時，最低格那幾條改食指封閉
+      function assign(frets, m, barreStrings) {
+        const fingers = frets.map(function (f) { return f === 0 ? 0 : f < 0 ? -1 : null; });
+        let next = 1;
+        if (barreStrings) { barreStrings.forEach(function (s) { fingers[s] = 1; }); next = 2; }
+        const rest = [];
+        frets.forEach(function (f, s) { if (f > 0 && fingers[s] === null) rest.push(s); });
+        rest.sort(function (x, y) { return (frets[x] - frets[y]) || (x - y); });
+        for (let i = 0; i < rest.length; i++) {
+          const s = rest[i], left = rest.length - i;
+          const f = Math.min(Math.max(next, frets[s] - m + 1), 4 - left + 1);
+          if (f < next || f > 4) return null;
+          fingers[s] = f; next = f + 1;
+        }
+        return { fingers: fingers, n: next - 1 };
+      }
+      function fingering(frets) {
+        const fr = frets.filter(function (f) { return f > 0; });
+        if (!fr.length) return { fingers: frets.map(function (f) { return f < 0 ? -1 : 0; }), barre: null, n: 0 };
+        const m = Math.min.apply(null, fr), at = [];
+        frets.forEach(function (f, s) { if (f === m) at.push(s); });
+        let barre = null;
+        if (at.length >= 2) {
+          let okb = true;
+          for (let s = at[0]; s <= at[at.length - 1]; s++) if (frets[s] <= 0) okb = false;   // 封閉蓋到的弦都會響：中間不能有空弦或不彈的弦
+          if (okb) barre = { fret: m, from: at[0], to: at[at.length - 1] };
+        }
+        const plain = assign(frets, m, null);
+        const hook = barre && frets.slice(0, barre.from).some(function (f) { return f > 0; });   // 封閉下面還要另外按更低的弦：很難，算分重扣
+        if (barre && (!plain || (at.length >= 4 && !hook))) {
+          const b = assign(frets, m, at);
+          if (b) return { fingers: b.fingers, barre: barre, n: b.n, hook: hook };
+        }
+        return plain ? { fingers: plain.fingers, barre: null, n: plain.n } : null;
+      }
+      function score(frets, fg) {
+        const fr = frets.filter(function (f) { return f > 0; }), snd = frets.filter(function (f) { return f >= 0; }).length;
+        const lo = fr.length ? Math.min.apply(null, fr) : 0, hi = fr.length ? Math.max.apply(null, fr) : 0;
+        let first = frets.findIndex(function (f) { return f >= 0; }), last = 5 - frets.slice().reverse().findIndex(function (f) { return f >= 0; }), inner = 0;
+        for (let s = first; s <= last; s++) if (frets[s] < 0) inner++;
+        const opens = frets.filter(function (f) { return f === 0; }).length;
+        let twist = 0;   // 低音弦按得比高音弦高 3 格以上：手要扭，重扣
+        frets.forEach(function (f, s) { for (let k = s + 1; k < 6; k++) if (f > 0 && frets[k] > 0 && f - frets[k] >= 3) twist++; });
+        return twist * 3 + (fg.hook ? 5 : 0) + lo * 1.5 + (hi - lo) * 0.8 + (6 - snd) * 1.1 + inner * 2.5 + (fg.barre ? 1.5 : 0) + fg.n * 0.3 + (hi <= 3 ? -0.4 : 2) * opens + (5 - last) * 0.8;
+      }
+      function search(c) {
+        const pcs = chordPcs(c), need = pcs.length;
+        let best = null, bestS = Infinity;
+        for (let w = 1; w <= 12; w++) {
+          const choice = OPEN.map(function (o) {
+            const r = [-1];
+            [0, w, w + 1, w + 2, w + 3].forEach(function (f) { if (pcs.indexOf((o + f) % 12) >= 0 && (f > 0 || w <= 5) && r.indexOf(f) < 0) r.push(f); });
+            return r;
+          });
+          const cur = [];
+          (function rec(s) {
+            if (s === 6) {
+              const snd = cur.filter(function (f) { return f >= 0; }).length;
+              if (snd < Math.max(4, need)) return;
+              const v = { frets: cur.slice() };
+              if (!check(v, c)) return;
+              let inner = 0, first = cur.findIndex(function (f) { return f >= 0; }), last = 5 - cur.slice().reverse().findIndex(function (f) { return f >= 0; });
+              for (let k = first; k <= last; k++) if (cur[k] < 0) inner++;
+              if (inner > 1) return;
+              const fg = fingering(cur);
+              if (!fg) return;
+              const sc = score(cur, fg);
+              if (sc < bestS) { bestS = sc; best = { frets: cur.slice(), fingers: fg.fingers, barre: fg.barre, src: 'gen' }; }
+              return;
+            }
+            choice[s].forEach(function (f) { cur[s] = f; rec(s + 1); });
+          })(0);
+        }
+        return best;
+      }
+      // 站上 tab1 的預設和弦（弦號 0＝1 弦）轉成 6 弦→1 弦
+      function presetVoicing(name) {
+        const P = typeof PRESET_CHORDS !== 'undefined' ? PRESET_CHORDS : null;   // eslint-disable-line no-undef
+        const p = P && P[name];
+        if (!p) return null;
+        const frets = [], fingers = [];
+        for (let s = 5; s >= 0; s--) {
+          const x = p[s];
+          if (!x || x.finger === 'X') { frets.push(-1); fingers.push(-1); }
+          else { frets.push(x.fret); fingers.push(x.fret === 0 ? 0 : +x.finger || 1); }
+        }
+        const fg = fingering(frets);
+        return { frets: frets, fingers: fingers, barre: fg && fg.barre && fingers[fg.barre.from] === 1 ? fg.barre : null, src: 'preset' };
+      }
+      // 常見把位（6 弦→1 弦，'x'＝不彈，數字＝相對根音那條弦的格數）：E 型（根音在 6 弦）、A 型（根音在 5 弦）、D 型（根音在 4 弦）可移動；
+      // 根音剛好在空弦就是開放和弦。另外幾個只有開放位置的經典按法（C、G、B7、Fmaj7）
+      const IVK = {}; [['', [0, 4, 7]], ['m', [0, 3, 7]], ['7', [0, 4, 7, 10]], ['maj7', [0, 4, 7, 11]], ['m7', [0, 3, 7, 10]], ['sus4', [0, 5, 7]], ['sus2', [0, 2, 7]],
+        ['7sus4', [0, 5, 7, 10]], ['m7b5', [0, 3, 6, 10]], ['dim7', [0, 3, 6, 9]], ['dim', [0, 3, 6]], ['6', [0, 4, 7, 9]]].forEach(function (x) { IVK[x[1].join()] = x[0]; });
+      const SHAPES = [
+        { str: 0, q: { '': [0, 2, 2, 1, 0, 0], m: [0, 2, 2, 0, 0, 0], '7': [0, 2, 0, 1, 0, 0], m7: [0, 2, 0, 0, 0, 0], maj7: [0, 'x', 1, 1, 0, 'x'], sus4: [0, 2, 2, 2, 0, 0], '7sus4': [0, 2, 0, 2, 0, 0], m7b5: [0, 'x', 0, 0, -1, 'x'], dim7: [0, 'x', -1, 0, -1, 'x'] } },
+        { str: 1, q: { '': ['x', 0, 2, 2, 2, 0], m: ['x', 0, 2, 2, 1, 0], '7': ['x', 0, 2, 0, 2, 0], m7: ['x', 0, 2, 0, 1, 0], maj7: ['x', 0, 2, 1, 2, 0], sus4: ['x', 0, 2, 2, 3, 0], sus2: ['x', 0, 2, 2, 0, 0],
+          '7sus4': ['x', 0, 2, 0, 3, 0], m7b5: ['x', 0, 1, 0, 1, 'x'], dim7: ['x', 0, 1, -1, 1, 'x'], dim: ['x', 0, 1, 2, 1, 'x'], '6': ['x', 0, 2, 2, 2, 2] } },
+        { str: 2, q: { '': ['x', 'x', 0, 2, 3, 2], m: ['x', 'x', 0, 2, 3, 1], '7': ['x', 'x', 0, 2, 1, 2], maj7: ['x', 'x', 0, 2, 2, 2], m7: ['x', 'x', 0, 2, 1, 1], sus4: ['x', 'x', 0, 2, 3, 3], sus2: ['x', 'x', 0, 2, 3, 0], dim7: ['x', 'x', 0, 1, 0, 1] } }
+      ];
+      const OPEN_ONLY = { '0:': ['x', 3, 2, 0, 1, 0], '0:7': ['x', 3, 2, 3, 1, 0], '0:maj7': ['x', 3, 2, 0, 0, 0], '7:': [3, 2, 0, 0, 0, 3], '7:7': [3, 2, 0, 0, 0, 1], '11:7': ['x', 2, 1, 2, 0, 2], '5:maj7': ['x', 'x', 3, 2, 1, 0] };
+      function shapeVoicing(c) {
+        if (c.bass !== c.root) return null;
+        const q = IVK[c.iv.join()];
+        if (q === undefined) return null;
+        const cands = [];
+        SHAPES.forEach(function (S) {
+          const sh = S.q[q]; if (!sh) return;
+          const r = (c.root - OPEN[S.str] % 12 + 12) % 12;
+          const frets = sh.map(function (o) { return o === 'x' ? -1 : r + o; });
+          if (frets.some(function (f) { return f < -1; }) || sh.some(function (o) { return o !== 'x' && r + o < 0; })) return;
+          cands.push(frets);
+        });
+        if (OPEN_ONLY[c.root + ':' + q]) cands.push(OPEN_ONLY[c.root + ':' + q].map(function (o) { return o === 'x' ? -1 : o; }));
+        let best = null, bestS = Infinity;
+        cands.forEach(function (frets) {
+          const v = { frets: frets };
+          if (!check(v, c)) return;
+          const fg = fingering(frets); if (!fg) return;
+          const sc = score(frets, fg);
+          if (sc < bestS) { bestS = sc; best = { frets: frets, fingers: fg.fingers, barre: fg.barre, src: 'shape' }; }
+        });
+        return best;
+      }
+      const cache = {};
+      function voice(name) {   // 先查站上預設和弦 → 常見把位 → 自動搜尋；回傳前一律再自檢一次
+        if (cache[name] !== undefined) return cache[name];
+        const c = parseChord(name);
+        let v = null;
+        if (c) {
+          const p = presetVoicing(name);
+          v = p && check(p, c) ? p : shapeVoicing(c) || search(c);
+          if (v && !check(v, c)) v = null;
+        }
+        return (cache[name] = v);
+      }
+
+      // ---------- OCR 正規化 ----------
+      // 常見混淆：T／?／) → 7（字尾）、S → 5、l／I／| → 1（字尾數字位置）、全形與 ♭♯、大小寫（MAJ7、Min）；根音小寫 a–g 拉成大寫
+      function fixToken(t) {
+        if (parseChord(t)) return t;
+        let x = t.replace(/[，,.;:：。]+$/, '').replace(/♭/g, 'b').replace(/♯/g, '#').replace(/[＃]/g, '#');
+        x = x.replace(/^([a-g])(?=$|[#bmM\d\/s+°oad-])/, function (r) { return r.toUpperCase(); });
+        const tries = [x];
+        const sub = function (s) {
+          return s.replace(/^([A-G][#b]?)(.*?)(\/.*)?$/, function (all, r, suf, sl) {
+            suf = suf.replace(/^n/, 'm').replace(/MAJ|Maj/g, 'maj').replace(/MIN|Min/g, 'm').replace(/min/g, 'm').replace(/SUS/gi, 'sus').replace(/DIM/gi, 'dim').replace(/ADD/gi, 'add')
+              .replace(/[T?)>]$/, '7').replace(/[lI|i]$/, '1').replace(/S$/, '5').replace(/(maj|m|sus|add)[T?]/g, '$17').replace(/O$/, 'o');
+            if (sl) sl = sl.replace(/^\/([a-g])/, function (q, l) { return '/' + l.toUpperCase(); });
+            return r + suf + (sl || '');
+          });
+        };
+        tries.push(sub(x), sub(x.replace(/6(?=\/|$)/, 'b')), sub(x.replace(/^([A-G])6/, '$1b')),
+          sub(x.replace(/^([A-G][#b]?)[Il|1]([A-G][#b]?)$/, '$1/$2')), sub(x.replace(/^[oO0](?=[a-z\d?/]|$)/, 'D')));   // FIG → F/G、om? → Dm7
+        for (let i = 0; i < tries.length; i++) if (parseChord(tries[i])) return tries[i];
+        return t;
+      }
+      // 只改「看起來是和弦行」的行（沒有中日文、正規化後一半以上 token 是和弦）；欄位保持（新字比舊字短就補空白）
+      function normalizeOcrText(text) {
+        return text.split('\n').map(function (ln) {
+          if (/[　-鿿]/.test(ln) || /^\s*\[.*\]\s*$/.test(ln) || HEAD.test(ln)) return ln;
+          const ts = tokens(ln);
+          if (!ts.length) return ln;
+          const fx = ts.map(function (x) { return fixToken(x.t); });
+          const ok = fx.filter(parseChord).length;
+          if (ok * 2 < ts.length) return ln;
+          let s = '';
+          ts.forEach(function (x, i) { const col = Math.max(x.col, s.length ? s.length + 1 : 0); s += ' '.repeat(col - s.length) + fx[i]; });
+          return s;
+        }).join('\n');
+      }
+      // OCR 字詞框 → 依 x 位置還原欄位（等寬：拉丁字寬＝1 欄、中日文＝2 欄）
+      function wordsToText(lines) {
+        let cw = 0, nw = 0, left = Infinity;
+        lines.forEach(function (L) { L.words.forEach(function (w) {
+          left = Math.min(left, w.x0);
+          const t = w.text.replace(/[　-鿿＀-￯]/g, '');
+          if (t.length >= 3 && t.length === w.text.length) { cw += (w.x1 - w.x0); nw += t.length - 0.2; }   // 字框是墨跡寬，比字距少約兩側留白
+        }); });
+        cw = nw ? cw / nw : 10;
+        const isWide = function (s) { return /[　-鿿＀-￯]/.test(s); };
+        return lines.map(function (L) {
+          let s = '', col = 0, prev = '';
+          L.words.forEach(function (w) {
+            const want = Math.round((w.x0 - left) / cw);
+            const pad = col ? Math.max(isWide(prev.slice(-1)) || isWide(w.text[0]) ? 0 : 1, want - col) : Math.max(0, want);   // 中文詞之間 OCR 會切開，不硬塞空白
+            prev = w.text;
+            s += ' '.repeat(pad) + w.text;
+            col += pad + w.text.length + (w.text.match(/[　-鿿＀-￯]/g) || []).length;
+          });
+          return s.replace(/\s+$/, '');
+        }).join('\n');
+      }
+      // 整張截圖（譜＋右側廣告／和弦圖面板）先切欄，不然 Tesseract 會把兩欄的字併成同一行
+      // 切點＝每個 x 的主色（背景）換色處（分隔線、底色交界）＋寬空白直帶的中線；回傳寬 ≥12% 且有字的欄，不到 2 欄回 []（照整張辨識）
+      function splitColumns(px, w, h) {
+        const step = Math.max(1, Math.floor(h / 600)), rows = Math.ceil(h / step), dom = [], ink = [];
+        for (let x = 0; x < w; x++) {
+          const cnt = new Map(); let best = 0, key = 0;
+          for (let y = 0; y < h; y += step) {
+            const i = (y * w + x) * 4, k = (px[i] >> 2) << 12 | (px[i + 1] >> 2) << 6 | px[i + 2] >> 2, c = (cnt.get(k) || 0) + 1;
+            cnt.set(k, c); if (c > best) { best = c; key = k; }
+          }
+          const r = (key >> 12) * 4, g = (key >> 6 & 63) * 4, b = (key & 63) * 4;
+          let n = 0;
+          for (let y = 0; y < h; y += step) { const i = (y * w + x) * 4; if (Math.abs(px[i] - r) + Math.abs(px[i + 1] - g) + Math.abs(px[i + 2] - b) > 60) n++; }
+          dom.push(key); ink.push(n);
+        }
+        const kd = function (a, b) { return Math.abs((a >> 12) - (b >> 12)) + Math.abs((a >> 6 & 63) - (b >> 6 & 63)) + Math.abs((a & 63) - (b & 63)); };
+        const gap = Math.max(40, w * 0.05), cuts = [0];
+        let run = -1;
+        for (let x = 0; x <= w; x++) {
+          if (x > 0 && x < w && kd(dom[x], dom[x - 1]) >= 6) cuts.push(x);
+          if (x < w && ink[x] <= rows * 0.002) { if (run < 0) run = x; }
+          else { if (run > 0 && x < w && x - run >= gap) cuts.push((run + x) >> 1); run = -1; }
+        }
+        cuts.push(w); cuts.sort(function (a, b) { return a - b; });
+        const segs = [];
+        for (let i = 1; i < cuts.length; i++) {
+          const a = cuts[i - 1], b = cuts[i];
+          if (b - a >= w * 0.12 && ink.slice(a, b).filter(function (n) { return n > rows * 0.002; }).length >= 10) segs.push([a, b]);
+        }
+        return segs.length > 1 ? segs : [];
+      }
+      // 哪一欄是譜：和弦行的和弦數＋中日文歌詞行數
+      function sheetScore(text) {
+        return text.split('\n').reduce(function (s, ln) { const ts = classify(ln); return s + (ts ? ts.filter(function (x) { return x.c; }).length : /[　-鿿]{2}/.test(ln) ? 1 : 0); }, 0);
+      }
+
+      function selfTest() {   // 12 個根音 × 全部字尾 × 不斜線／三種斜線低音：每個產生的按法音集合、最低音都對
+        const fails = [];
+        let n = 0;
+        Object.keys(Q).forEach(function (suf) {
+          for (let r = 0; r < 12; r++) {
+            [null, 4, 7, 10].forEach(function (b) {
+              const nm = FLAT[r] + suf + (b === null ? '' : '/' + FLAT[(r + (b === 10 ? 2 : b)) % 12]);
+              const c = parseChord(nm); if (!c) { fails.push(nm + ' 解析失敗'); return; }
+              if (chordPcs(c).length > 5 || (b !== null && chordPcs(c).length >= 5)) return;   // 五音和弦再指定低音（如 m9/5 音）六條弦排不出來，不算
+              const v = voice(nm); n++;
+              if (!v) fails.push(nm + ' 找不到按法'); else if (!check(v, c)) fails.push(nm + ' 組成音不符');
+            });
+          }
+        });
+        return { n: n, fails: fails };
+      }
+
+      const api = { parseChord: parseChord, chordPcs: chordPcs, nameOf: nameOf, keyFlats: keyFlats, convert: convert, voice: voice, check: check, notesOf: notesOf,
+        findCapo: findCapo, findKey: findKey, fixToken: fixToken, normalizeOcrText: normalizeOcrText, wordsToText: wordsToText, splitColumns: splitColumns, sheetScore: sheetScore, selfTest: selfTest, classify: classify };
+      (typeof window !== 'undefined' ? window : globalThis).CapoTool = api;
+      if (typeof document === 'undefined') return;
+
+      // ---------- 畫面 ----------
+      const FC = typeof FINGER_COLORS !== 'undefined' ? FINGER_COLORS : { 1: '#ff7043', 2: '#66bb6a', 3: '#42a5f5', 4: '#ab47bc' };   // eslint-disable-line no-undef
+      const NS = 'http://www.w3.org/2000/svg';
+      function el(tag, attrs, kids) {
+        const e = tag.indexOf('svg:') === 0 ? document.createElementNS(NS, tag.slice(4)) : document.createElement(tag);
+        Object.keys(attrs || {}).forEach(function (k) { if (k === 'text') e.textContent = attrs[k]; else e.setAttribute(k, attrs[k]); });
+        (kids || []).forEach(function (k) { if (k) e.appendChild(k); });
+        return e;
+      }
+      // 和弦圖：直式 6 弦 × 5 格；最高格 ≤5 從第 1 格畫（有上弦枕），否則從最低格畫並標「N fr」
+      function diagram(name, v) {
+        const W = 112, H = 128, x0 = 16, y0 = 34, sx = 14, sy = 18, F = 5;
+        const svg = el('svg:svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, class: 'cp-dg', role: 'img', 'aria-label': name });
+        svg.appendChild(el('svg:text', { x: x0 + 2.5 * sx, y: 13, 'text-anchor': 'middle', class: 'cp-dg-name', text: name }));
+        if (!v) { svg.appendChild(el('svg:text', { x: W / 2, y: 70, 'text-anchor': 'middle', class: 'cp-dg-fr', text: '?' })); return svg; }
+        const fr = v.frets.filter(function (f) { return f > 0; }), hi = fr.length ? Math.max.apply(null, fr) : 0, lo = fr.length ? Math.min.apply(null, fr) : 1;
+        const base = hi <= F ? 1 : lo;
+        for (let i = 0; i <= F; i++) svg.appendChild(el('svg:line', { x1: x0, x2: x0 + 5 * sx, y1: y0 + i * sy, y2: y0 + i * sy, class: 'cp-dg-ln', 'stroke-width': i === 0 && base === 1 ? 4 : 1 }));
+        for (let s = 0; s < 6; s++) svg.appendChild(el('svg:line', { x1: x0 + s * sx, x2: x0 + s * sx, y1: y0, y2: y0 + F * sy, class: 'cp-dg-ln', 'stroke-width': 1 }));
+        if (base > 1) svg.appendChild(el('svg:text', { x: x0 + 5 * sx + 9, y: y0 + sy * 0.5 + 4, class: 'cp-dg-fr', text: base + 'fr' }));
+        v.frets.forEach(function (f, s) {
+          const x = x0 + s * sx;
+          if (f < 0) svg.appendChild(el('svg:text', { x: x, y: y0 - 6, 'text-anchor': 'middle', class: 'cp-dg-mk', text: '×' }));
+          else if (f === 0) svg.appendChild(el('svg:circle', { cx: x, cy: y0 - 10, r: 4, class: 'cp-dg-open' }));
+        });
+        if (v.barre) {
+          const y = y0 + (v.barre.fret - base + 0.5) * sy;
+          svg.appendChild(el('svg:rect', { x: x0 + v.barre.from * sx - 6, y: y - 6, width: (v.barre.to - v.barre.from) * sx + 12, height: 12, rx: 6, fill: FC[1], class: 'cp-dg-dot' }));
+        }
+        v.frets.forEach(function (f, s) {
+          if (f <= 0) return;
+          const x = x0 + s * sx, y = y0 + (f - base + 0.5) * sy, fg = v.fingers[s];
+          const onBarre = v.barre && fg === 1 && f === v.barre.fret && s >= v.barre.from && s <= v.barre.to;
+          if (!onBarre) svg.appendChild(el('svg:circle', { cx: x, cy: y, r: 6, fill: FC[fg] || '#8d6e63', class: 'cp-dg-dot' }));
+          if (!onBarre || s === v.barre.from) svg.appendChild(el('svg:text', { x: x, y: y + 3.5, 'text-anchor': 'middle', class: 'cp-dg-fg', text: String(fg) }));
+        });
+        return svg;
+      }
+      const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/;
+      function textLine(t) {   // 中日文每字佔 2 欄（跟和弦行的欄位對齊）
+        const d = el('div', { class: 'cp-ln' });
+        let buf = '';
+        const flush = function () { if (buf) { d.appendChild(document.createTextNode(buf)); buf = ''; } };
+        for (const ch of t) { if (WIDE.test(ch)) { flush(); d.appendChild(el('span', { class: 'cp-w', text: ch })); } else buf += ch; }
+        flush();
+        if (!t) d.appendChild(document.createTextNode(' '));
+        return d;
+      }
+      function chordLine(L) {
+        const d = el('div', { class: 'cp-ln cp-chl' });
+        let col = 0;
+        L.parts.forEach(function (p) {
+          if (p.col > col) d.appendChild(document.createTextNode(' '.repeat(p.col - col)));
+          d.appendChild(el(p.chord ? 'b' : 'span', { class: p.chord ? 'cp-ch' : p.bad ? 'cp-bad' : '', text: p.t }));
+          col = p.col + p.t.length;
+        });
+        return d;
+      }
+      api.diagram = diagram;   // 和弦地圖頁借用和弦圖
+      function init() {
+        const box = document.getElementById('capoTool');
+        if (!box) return;
+        const ta = document.getElementById('cpText'), capo = document.getElementById('cpCapo'), out = document.getElementById('cpOut'), st = document.getElementById('cpStatus');
+        function autoCapo() { const c = findCapo(ta.value); if (c !== null) capo.value = c; }
+        ta.addEventListener('input', autoCapo);
+        function run() {
+          const res = convert(ta.value, Math.max(0, Math.min(11, Math.floor(+capo.value) || 0)));
+          out.textContent = '';
+          const sheet = el('div', { class: 'cp-sheet' });
+          res.lines.forEach(function (L) { sheet.appendChild(L.type === 'chord' ? chordLine(L) : textLine(L.text)); });
+          const grid = el('div', { class: 'cp-grid' });
+          res.used.forEach(function (nm) { grid.appendChild(diagram(nm, voice(nm))); });
+          out.appendChild(sheet);
+          if (res.used.length) out.appendChild(grid);
+          out.hidden = false;
+          window.__CAPO_LAST__ = res;
+        }
+        document.getElementById('cpGo').addEventListener('click', run);
+        const txt = document.getElementById('cpTxt'), img = document.getElementById('cpImg');
+        document.getElementById('cpTxtBtn').addEventListener('click', function () { txt.click(); });
+        document.getElementById('cpImgBtn').addEventListener('click', function () { img.click(); });
+        txt.addEventListener('change', function () {
+          const f = txt.files[0]; if (!f) return;
+          f.text().then(function (s) { ta.value = s; autoCapo(); txt.value = ''; });
+        });
+        img.addEventListener('change', function () {
+          const f = img.files[0]; if (!f) return;
+          img.value = '';
+          ocr(f);
+        });
+        // Tesseract.js 只在第一次按「圖片」時才從 CDN 載入（鎖版本）
+        const TESS = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+        let tessP = null;
+        function loadTess() {
+          if (window.Tesseract) return Promise.resolve(window.Tesseract);
+          if (!tessP) tessP = new Promise(function (res, rej) {
+            const s = document.createElement('script');
+            s.src = TESS; s.onload = function () { res(window.Tesseract); }; s.onerror = function () { tessP = null; rej(new Error('Tesseract 載入失敗')); };
+            document.head.appendChild(s);
+          });
+          return tessP;
+        }
+        function ocr(file) {
+          st.textContent = '辨識中…'; st.hidden = false;
+          let k = 0, n = 1;
+          const toText = function (r) {
+            const lines = (r.data.lines || []).map(function (L) { return { words: L.words.map(function (w) { return { text: w.text, x0: w.bbox.x0, x1: w.bbox.x1 }; }) }; });
+            return lines.length ? wordsToText(lines) : r.data.text;
+          };
+          // 切欄失敗（舊瀏覽器沒有 createImageBitmap 等）就照整張辨識
+          const cols = (window.createImageBitmap ? createImageBitmap(file) : Promise.reject(new Error('no bitmap'))).then(function (bm) {
+            const cv = document.createElement('canvas'); cv.width = bm.width; cv.height = bm.height;
+            const cx = cv.getContext('2d'); cx.drawImage(bm, 0, 0);
+            return splitColumns(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height).map(function (s) {
+              const c = document.createElement('canvas'); c.width = s[1] - s[0]; c.height = cv.height;
+              c.getContext('2d').drawImage(cv, s[0], 0, c.width, c.height, 0, 0, c.width, c.height);
+              return c;
+            });
+          }).catch(function () { return []; });
+          Promise.all([loadTess(), cols]).then(function (a) {
+            const srcs = a[1].length ? a[1] : [file];
+            n = srcs.length;
+            return a[0].createWorker('eng+chi_sim+chi_tra', 1, { logger: function (m) { if (m.status === 'recognizing text') st.textContent = '辨識中 ' + Math.round((k + m.progress) * 100 / n) + '%'; } }).then(function (wk) {
+              const texts = [];
+              return srcs.reduce(function (p, s) { return p.then(function () { return wk.recognize(s); }).then(function (r) { texts.push(toText(r)); k++; }); }, Promise.resolve())
+                .then(function () { wk.terminate(); return texts; }, function (e) { wk.terminate(); throw e; });
+            });
+          }).then(function (texts) {
+            const sc = texts.map(function (t) { return sheetScore(normalizeOcrText(t)); });
+            const raw = texts[sc.indexOf(Math.max.apply(null, sc))];
+            ta.value = normalizeOcrText(raw);
+            autoCapo();
+            st.hidden = true;
+            window.__CAPO_OCR_RAW__ = raw;
+          }).catch(function (e) { st.textContent = '辨識失敗：' + e.message; });
+        }
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+    })();
+  </script>
+  <script id="cmApp">
+    // ==================== 和弦地圖 ====================
+    // 核心（節點、規則→邊、找路）不碰 DOM，node 也能跑（test_core.mjs）；畫面接線在下面。按法與和弦圖用同頁的 CapoTool（capo.js）。
+    (function () {
+      // 四種性質：大三、屬七、增三、小三
+      const QUAL = { M: { suf: '', iv: [0, 4, 7] }, '7': { suf: '7', iv: [0, 4, 7, 10] }, '+': { suf: '+', iv: [0, 4, 8] }, m: { suf: 'm', iv: [0, 3, 7] } };
+      const MAJ_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];   // 大三、屬七、增三
+      const MIN_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];   // 小三（C#m、G#m 比 Dbm、Abm 常見）
+      const nameOf = function (q, pc) { return (q === 'm' ? MIN_NAMES : MAJ_NAMES)[pc] + QUAL[q].suf; };
+
+      // 規則與成本（越順越小）：from／to＝性質，iv＝根音往上幾個半音（可多個），both＝反方向也成立
+      // 改這裡就好：邊全部由這張表用音級算術產生
+      const RULES = [
+        { id: 'dom', from: '7', to: 'M', iv: [5], cost: 1, text: '屬七回家（往下五度）' },
+        { id: 'dom', from: '7', to: 'm', iv: [5], cost: 1.2, text: '屬七回家（往下五度，到小調）' },
+        { id: 'sub', from: '7', to: 'M', iv: [11], cost: 1.5, text: '降二代理（往下半音解決）' },
+        { id: 'sub', from: '7', to: 'm', iv: [11], cost: 1.7, text: '降二代理（往下半音，到小調）' },
+        { id: 'to7', from: 'M', to: '7', iv: [0], cost: 1, text: '加小七度，變成要走的和弦' },
+        { id: 'to7', from: 'm', to: '7', iv: [0], cost: 1.5, text: '三音升半音、加小七度，變成要走的和弦' },
+        { id: 'aug', from: 'M', to: '+', iv: [0], cost: 1.2, text: '五音升半音，變增三' },
+        { id: 'augres', from: '+', to: 'M', iv: [5], cost: 1, text: '增三往下五度解決' },
+        { id: 'augres', from: '+', to: 'm', iv: [5], cost: 1.2, text: '增三往下五度解決（到小調）' },
+        { id: 'augenh', from: '+', to: '+', iv: [4, 8], cost: 0.5, text: '同三個音，換個名字（轉調捷徑）' },
+        { id: 'iiV', from: 'm', to: '7', iv: [5], cost: 1, text: '二級接五級' },
+        { id: 'rel', from: 'M', to: 'm', iv: [9], both: true, cost: 1, text: '關係大小調，共用兩個音' },
+        { id: 'par', from: 'M', to: 'm', iv: [0], both: true, cost: 1.2, text: '同根音，大小調互借' },
+        { id: 'IV', from: 'M', to: 'M', iv: [5], cost: 1, text: '同調內移動（往四級）' },
+        { id: 'V', from: 'M', to: 'M', iv: [7], cost: 1, text: '同調內移動（往五級）' },
+        { id: 'IV', from: 'm', to: 'm', iv: [5], cost: 1, text: '同調內移動（往四級）' },
+        { id: 'V', from: 'm', to: 'm', iv: [7], cost: 1, text: '同調內移動（往五級）' }
+      ];
+
+      const NODES = [], BY = {};
+      ['M', '7', '+', 'm'].forEach(function (q) {
+        for (let pc = 0; pc < 12; pc++) { const n = { id: nameOf(q, pc), q: q, pc: pc }; NODES.push(n); BY[n.id] = n; }
+      });
+      const OUT = {};   // id → [{to, rule, cost, text}]
+      NODES.forEach(function (n) { OUT[n.id] = []; });
+      function addEdge(a, b, r) {
+        if (a === b || OUT[a].some(function (e) { return e.to === b; })) return;   // 同一對只留第一條（RULES 前面的優先）
+        OUT[a].push({ to: b, rule: r.id, cost: r.cost, text: r.text });
+      }
+      RULES.forEach(function (r) {
+        for (let pc = 0; pc < 12; pc++) r.iv.forEach(function (iv) {
+          const a = nameOf(r.from, pc), b = nameOf(r.to, (pc + iv) % 12);
+          addEdge(a, b, r);
+          if (r.both) addEdge(b, a, r);
+        });
+      });
+
+      // 和弦名 → 節點 id（接受升降記號同音異名、aug、+、m、7）
+      const LETTER = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+      function parse(s) {
+        const m = /^([A-G])([#b♯♭]?)(m|7|\+|aug)?$/.exec(String(s || '').trim());
+        if (!m) return null;
+        const pc = (LETTER[m[1]] + (m[2] === '#' || m[2] === '♯' ? 1 : m[2] ? -1 : 0) + 12) % 12;
+        const q = m[3] === 'm' ? 'm' : m[3] === '7' ? '7' : m[3] ? '+' : 'M';
+        return nameOf(q, pc);
+      }
+
+      // 加權最短路：成本×1000＋1（同成本時步數少的優先），Dijkstra；ban＝不能走的點／邊（Yen 用）
+      const W = function (e) { return Math.round(e.cost * 1000) + 1; };
+      function dijkstra(s, t, banN, banE) {
+        const dist = {}, prev = {}, done = {};
+        dist[s] = 0;
+        for (;;) {
+          let u = null;
+          for (const k in dist) if (!done[k] && (u === null || dist[k] < dist[u])) u = k;
+          if (u === null) return null;
+          if (u === t) break;
+          done[u] = true;
+          OUT[u].forEach(function (e) {
+            if (banN[e.to] || banE[u + '>' + e.to]) return;
+            const d = dist[u] + W(e);
+            if (dist[e.to] === undefined || d < dist[e.to]) { dist[e.to] = d; prev[e.to] = u; }
+          });
+        }
+        const p = [t];
+        while (p[0] !== s) p.unshift(prev[p[0]]);
+        return p;
+      }
+      const edge = function (a, b) { return OUT[a].filter(function (e) { return e.to === b; })[0]; };
+      const pathW = function (p) { let w = 0; for (let i = 1; i < p.length; i++) w += W(edge(p[i - 1], p[i])); return w; };
+      // Yen：前 K 條不重複的簡單路徑
+      function kShortest(s, t, K) {
+        const first = dijkstra(s, t, {}, {});
+        if (!first) return [];
+        const A = [first], B = [], seen = {}; seen[first.join()] = 1;
+        while (A.length < K) {
+          const last = A[A.length - 1];
+          for (let i = 0; i < last.length - 1; i++) {
+            const root = last.slice(0, i + 1), banE = {}, banN = {};
+            A.forEach(function (p) { if (p.length > i && p.slice(0, i + 1).join() === root.join()) banE[p[i] + '>' + p[i + 1]] = 1; });
+            root.slice(0, -1).forEach(function (n) { banN[n] = 1; });
+            const spur = dijkstra(root[i], t, banN, banE);
+            if (!spur) continue;
+            const p = root.slice(0, -1).concat(spur), k = p.join();
+            if (!seen[k]) { seen[k] = 1; B.push({ p: p, w: pathW(p) }); }
+          }
+          if (!B.length) break;
+          B.sort(function (a, b) { return a.w - b.w || a.p.length - b.p.length; });
+          A.push(B.shift().p);
+        }
+        return A;
+      }
+      // 最多 n 條「不一樣」的路：第一步不同，或經過的性質（中間的和弦）不同；成本低的在前
+      // 另外：把前面某條路的中途和弦全部包含在內的（＝同一條路再多繞一步，如 Eb→Eb7→Dm→D）不算新路
+      function routes(s, t, n) {
+        s = parse(s) || s; t = parse(t) || t;
+        if (!BY[s] || !BY[t] || s === t) return [];
+        const mid = function (p) { return p.slice(1, -1); };
+        const quals = function (p) { return mid(p).map(function (id) { return BY[id].q; }).filter(function (q, i, a) { return a.indexOf(q) === i; }).sort().join(); };
+        const out = [];
+        kShortest(s, t, 60).forEach(function (p) {
+          if (out.length >= (n || 3)) return;
+          if (out.every(function (o) {
+            const m = mid(o.path);
+            return (o.path[1] !== p[1] || quals(o.path) !== quals(p)) && !(m.length && m.every(function (id) { return p.indexOf(id) > 0; }));
+          })) out.push(describe(p));
+        });
+        return out;
+      }
+      function describe(p) {
+        const steps = [];
+        let cost = 0;
+        for (let i = 1; i < p.length; i++) { const e = edge(p[i - 1], p[i]); cost += e.cost; steps.push({ from: p[i - 1], to: p[i], rule: e.rule, text: e.text, cost: e.cost }); }
+        return { path: p, steps: steps, cost: Math.round(cost * 100) / 100 };
+      }
+      // 和弦的音級（給測試、自檢用）
+      const pcsOf = function (id) { const n = BY[id]; return QUAL[n.q].iv.map(function (x) { return (n.pc + x) % 12; }); };
+
+      const api = { NODES: NODES, BY: BY, OUT: OUT, RULES: RULES, QUAL: QUAL, parse: parse, routes: routes, kShortest: kShortest, dijkstra: function (s, t) { return dijkstra(s, t, {}, {}); }, pcsOf: pcsOf, nameOf: nameOf };
+      (typeof window !== 'undefined' ? window : globalThis).ChordMap = api;
+      if (typeof document === 'undefined') return;
+
+      // ==================== 畫面 ====================
+      const $ = function (id) { return document.getElementById(id); };
+      const NS = 'http://www.w3.org/2000/svg';
+      function el(tag, attrs, kids) {
+        const e = tag.indexOf('svg:') === 0 ? document.createElementNS(NS, tag.slice(4)) : document.createElement(tag);
+        Object.keys(attrs || {}).forEach(function (k) { if (k === 'text') e.textContent = attrs[k]; else e.setAttribute(k, attrs[k]); });
+        (kids || []).forEach(function (k) { if (k) e.appendChild(k); });
+        return e;
+      }
+      // 版面：五度圈同心環（外→內：屬七、大三、增三、小三）
+      // 屬七、增三放在「自己的根音」和「要解決去的和弦」中間（往逆時針半格）：最常走的兩步（C→C7、C7→F；C→C+、C+→F）都是相鄰的短斜線
+      // 小三對齊關係大調（Am 對 C）；環距與半徑讓 375px 手機上相鄰節點中心距 ≥34px
+      const R = { '7': 174, M: 140, '+': 106, m: 72 }, OFS = { '7': -0.5, M: 0, '+': -0.5, m: 0 };
+      const fifth = function (pc) { return pc * 7 % 12; };   // 在五度圈上的位置（C=0、G=1…）
+      function pos(n) {
+        const k = n.q === 'm' ? fifth((n.pc + 3) % 12) : fifth(n.pc);
+        const a = (k + OFS[n.q]) * Math.PI / 6;
+        return { x: R[n.q] * Math.sin(a), y: -R[n.q] * Math.cos(a) };
+      }
+      const SHAPE = {
+        M: function (g) { return el('svg:circle', { r: 16 }); },
+        m: function (g) { return el('svg:rect', { x: -14, y: -14, width: 28, height: 28, rx: 6 }); },
+        '7': function (g) { return el('svg:polygon', { points: '0,-18 18,0 0,18 -18,0' }); },
+        '+': function (g) { return el('svg:polygon', { points: '-8,-15 8,-15 17,0 8,15 -8,15 -17,0' }); }
+      };
+      const CT = window.CapoTool;
+      const st = { s: null, t: null, rs: [], ri: 0, playing: null, vol: 100, mute: false, speed: 2 };
+      let actx = null;
+
+      function build() {
+        const svg = $('cmSvg');
+        [174, 140, 106, 72].forEach(function (r) { svg.appendChild(el('svg:circle', { r: r, class: 'cm-ring' })); });
+        svg.appendChild(el('svg:g', { id: 'cmEdges' }));
+        const gN = el('svg:g', { id: 'cmNodes' });
+        NODES.forEach(function (n) {
+          const p = pos(n);
+          const g = el('svg:g', { class: 'cm-node q' + (n.q === '+' ? 'A' : n.q === '7' ? 'D' : n.q), transform: 'translate(' + p.x.toFixed(1) + ',' + p.y.toFixed(1) + ')', 'data-id': n.id, tabindex: '0', role: 'button', 'aria-label': n.id });
+          g.appendChild(el('svg:circle', { r: 18, class: 'cm-hit' }));   // 觸控範圍：直徑 36（手機上約 34px）
+          g.appendChild(SHAPE[n.q]());
+          g.appendChild(el('svg:text', { y: 4, 'text-anchor': 'middle', text: n.id }));
+          g.addEventListener('click', function () { pick(n.id); });
+          g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(n.id); } });
+          gN.appendChild(g);
+        });
+        svg.appendChild(gN);
+      }
+      // 邊：微彎的弧線＋箭頭（彎一點才不會剛好壓過中間的節點）
+      function arc(a, b, cls) {
+        const p = pos(BY[a]), q = pos(BY[b]), dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy);
+        const ux = dx / L, uy = dy / L, r0 = 19, r1 = 21;
+        const x0 = p.x + ux * r0, y0 = p.y + uy * r0, x1 = q.x - ux * r1, y1 = q.y - uy * r1;
+        const cx = (x0 + x1) / 2 - uy * L * 0.12, cy = (y0 + y1) / 2 + ux * L * 0.12;
+        return el('svg:path', { d: 'M' + x0.toFixed(1) + ',' + y0.toFixed(1) + ' Q' + cx.toFixed(1) + ',' + cy.toFixed(1) + ' ' + x1.toFixed(1) + ',' + y1.toFixed(1), class: cls, 'marker-end': 'url(#cmArrow' + (cls.indexOf('cm-e-path') >= 0 ? 'P' : '') + ')' });
+      }
+
+      function pick(id) {
+        stop();
+        if (!st.s || st.t) { st.s = id; st.t = null; }
+        else if (id === st.s) { st.s = null; }
+        else st.t = id;
+        st.ri = 0;
+        render(true);
+      }
+      function setHash() {
+        const h = st.s ? st.s + (st.t ? '>' + st.t : '') : '';
+        if (decodeURIComponent(location.hash.slice(1)) !== h) history.replaceState(null, '', h ? '#' + h : location.pathname + location.search);
+      }
+      function readHash() {
+        const parts = decodeURIComponent(location.hash.slice(1)).split('>');
+        const s = parse(parts[0]), t = parts.length > 1 ? parse(parts[1]) : null;
+        st.s = s; st.t = s && t && t !== s ? t : null; st.ri = 0;
+      }
+
+      function render(writeHash) {
+        if (writeHash) setHash();
+        st.rs = st.s && st.t ? routes(st.s, st.t, 3) : [];
+        if (st.ri >= st.rs.length) st.ri = 0;
+        const r = st.rs[st.ri] || null;
+        const on = {};   // 亮的節點
+        const gE = $('cmEdges'); gE.textContent = '';
+        if (r) r.path.forEach(function (id) { on[id] = 1; });
+        else if (st.s) { on[st.s] = 1; OUT[st.s].forEach(function (e) { on[e.to] = 1; const a = arc(st.s, e.to, 'cm-e-next'); a.appendChild(el('svg:title', { text: st.s + ' → ' + e.to + '：' + e.text })); gE.appendChild(a); }); }
+        if (r) r.steps.forEach(function (s) { gE.appendChild(arc(s.from, s.to, 'cm-e-path')); });
+        document.querySelectorAll('.cm-node').forEach(function (g) {
+          const id = g.getAttribute('data-id');
+          g.classList.toggle('dim', !!st.s && !on[id]);
+          g.classList.toggle('on', !!on[id]);
+          g.classList.toggle('start', id === st.s);
+          g.classList.toggle('end', id === st.t);
+          g.setAttribute('aria-pressed', id === st.s || id === st.t ? 'true' : 'false');
+        });
+        // 路線：候選按鈕＋這條路每一步的理由
+        const box = $('cmRoutes'); box.textContent = '';
+        st.rs.forEach(function (x, i) {
+          const b = el('button', { type: 'button', class: 'cm-route' + (i === st.ri ? ' on' : ''), 'aria-pressed': i === st.ri ? 'true' : 'false', text: x.path.join(' → ') });
+          b.addEventListener('click', function () { stop(); st.ri = i; render(false); });
+          box.appendChild(b);
+        });
+        const ol = $('cmSteps'); ol.textContent = '';
+        if (r) r.steps.forEach(function (s) { ol.appendChild(el('li', null, [el('b', { text: s.from + ' → ' + s.to }), el('span', { text: s.text })])); });
+        ol.hidden = !r;
+        // 按法圖：路線上每個和弦；只有起點時畫起點
+        const dg = $('cmDiagrams'); dg.textContent = '';
+        (r ? r.path : st.s ? [st.s] : []).forEach(function (id, i) {
+          const v = CT && CT.voice(id), card = el('div', { class: 'cm-dg', 'data-i': i, 'data-id': id });
+          card.appendChild(CT ? CT.diagram(id, v) : el('div', { text: id }));
+          dg.appendChild(card);
+        });
+        $('cmPlay').disabled = !r;
+        $('cmSwap').disabled = !st.t;
+        $('cmClear').disabled = !st.s;
+        $('cmHint').textContent = !st.s ? '點一個和弦當起點，再點一個當終點' : !st.t ? st.s + ' 出發：亮起來的是下一步可以去的和弦；再點一個當終點' : r ? '' : '找不到路';
+      }
+
+      // ---------- 聲音：原站的做法（正弦波＋指數衰減），一個和弦從低音弦往高音弦刷 ----------
+      const VOL = 'gtListen:vol';   // 跟聽音扒譜共用同一份音量（全站一份）
+      function ctx() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; }
+      const midiHz = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
+      function chordFreqs(id) {
+        const v = CT && CT.voice(id);
+        return v ? CT.notesOf(v.frets).sort(function (a, b) { return a - b; }).map(midiHz) : pcsOf(id).map(function (pc) { return midiHz(48 + pc); });
+      }
+      function strum(c, freqs, t0, dur, vol) {
+        freqs.forEach(function (f, i) {
+          const t = t0 + i * 0.03, o = c.createOscillator(), g = c.createGain();
+          o.type = 'sine'; o.frequency.value = f;
+          g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.18 * vol), t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
+        });
+      }
+      function mark(i) {
+        document.querySelectorAll('.cm-node.now, .cm-dg.now').forEach(function (e) { e.classList.remove('now'); });
+        const r = st.rs[st.ri]; if (i < 0 || !r) return;
+        const id = r.path[i];
+        const n = document.querySelector('.cm-node[data-id="' + id + '"]'), d = document.querySelector('.cm-dg[data-i="' + i + '"]');
+        if (n) n.classList.add('now');
+        if (d) { d.classList.add('now'); if (d.scrollIntoView) d.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+      }
+      function play() {
+        const r = st.rs[st.ri]; if (!r) return;
+        if (st.playing) { stop(); return; }
+        const c = ctx(), t0 = c.currentTime + 0.05, sp = st.speed, vol = st.mute ? 0 : st.vol / 100, timers = [];
+        const sched = [];
+        r.path.forEach(function (id, i) {
+          const fs = chordFreqs(id);
+          strum(c, fs, t0 + i * sp, sp * 0.95, vol);
+          sched.push({ id: id, t: +(i * sp).toFixed(3), freqs: fs.map(function (f) { return +f.toFixed(2); }) });
+          timers.push(setTimeout(function () { mark(i); }, 50 + i * sp * 1000));
+        });
+        timers.push(setTimeout(stop, 50 + r.path.length * sp * 1000));
+        window.__CM_LAST_PLAY__ = sched;
+        st.playing = timers;
+        $('cmPlay').textContent = '■ 停止';
+      }
+      function stop() {
+        if (st.playing) st.playing.forEach(clearTimeout);
+        st.playing = null;
+        if (actx && actx.state === 'running') { actx.close(); actx = null; }   // 停止＝把已排程的音一起切掉
+        $('cmPlay').textContent = '▶ 播放';
+        mark(-1);
+      }
+      function applyVol() {
+        $('cmVol').value = String(st.vol);
+        $('cmVolV').textContent = st.mute ? '靜音' : st.vol + '%';
+        $('cmMute').textContent = st.mute || !st.vol ? '🔇' : '🔊';
+        $('cmMute').setAttribute('aria-pressed', st.mute ? 'true' : 'false');
+      }
+      function volSet() { try { localStorage.setItem(VOL, JSON.stringify({ v: st.vol, m: st.mute ? 1 : 0 })); } catch (e) { } applyVol(); }
+
+      function init() {
+        if (!$('cmSvg')) return;
+        build();
+        try { const o = JSON.parse(localStorage.getItem(VOL) || 'null'); if (o) { st.vol = Math.max(0, Math.min(100, Math.round(+o.v || 0))); st.mute = !!o.m; } } catch (e) { }
+        applyVol();
+        $('cmVol').addEventListener('input', function () { st.vol = +this.value; if (st.vol) st.mute = false; volSet(); });
+        $('cmMute').addEventListener('click', function () { st.mute = !st.mute; volSet(); });
+        $('cmSpeed').addEventListener('change', function () { st.speed = +this.value; if (st.playing) stop(); });
+        st.speed = +$('cmSpeed').value;
+        $('cmPlay').addEventListener('click', play);
+        $('cmSwap').addEventListener('click', function () { if (!st.t) return; stop(); const x = st.s; st.s = st.t; st.t = x; st.ri = 0; render(true); });
+        $('cmClear').addEventListener('click', function () { stop(); st.s = st.t = null; render(true); });
+        window.addEventListener('hashchange', function () { stop(); readHash(); render(false); });
+        readHash();
+        render(false);
+        window.__CM__ = { st: st, pick: pick, play: play, stop: stop };
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+    })();
+  </script>
+</body>
+</html>
