@@ -232,6 +232,7 @@
       </div>
       <canvas id="lsPitch" class="ls-pitch" aria-label="音高線：藍線是實際音高（推弦會爬升、顫音會抖），橘色橫條是抓到的音，紅線是播放位置；點一下跳到那裡"></canvas>
       <div id="lsWaveSlot"></div>
+      <div class="ls-hint" id="lsHpNote" hidden>有伴奏時不自動標捶弦、勾弦，可以在音符卡手動改。</div>
     </div>
     <details class="ls-more" id="lsMore">
       <summary>修譜工具與說明</summary>
@@ -2418,6 +2419,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         $('lsScore').hidden = !s; $('lsNzPrev').hidden = $('lsNzNext').hidden = !k;
         if (s) { $('lsScore').textContent = (st.nz === 2 ? (s.pitch == null ? '' : '音準 ' + s.pitch + '・') + '有伴奏：雜音沒評（僅供參考）' : s.total + ' 分・乾淨 ' + s.clean + (s.pitch == null ? '' : '・音準 ' + s.pitch)) + (Math.abs(st.tune) >= ENGINE.DEFAULTS.tuneHint ? '・琴可能沒調準' : ''); $('lsScore').title = scoreTxt(); }
         $('lsNzNext').textContent = '雜音 ' + k + ' ▶';
+        $('lsHpNote').hidden = st.nz !== 2;   // 引擎在有伴奏（quality.ref）時把搥／勾都改回一般撥弦，這裡跟使用者講一聲
       }
       function nzJump(d) {
         const t = M.ok() ? M.time() : 0, L = st.view.filter(function (n) { return n.nz; }); if (!L.length) return;
