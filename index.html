@@ -7671,6 +7671,8 @@ window.COURSE = {
 
     // ---------- 分頁、課程地圖、每天 30 分鐘 ----------
     const TAB_NAMES = { 1: '指法庫', 2: '指板地圖', 3: '大調＋自然小調', 4: '三和弦琶音', 5: '五聲音階', 6: '即興應用', 7: '延伸音階', 8: 'Capo移調', 9: '聽音扒譜', 10: '和弦地圖' };
+    // 分頁列專用的短名（10 個分頁在 375 寬手機排 3 排）；頁內標題、課程地圖照用全名，全名放在按鈕 title
+    const TAB_BAR = { 3: '大小調', 4: '琶音', 6: '即興', 7: '延伸', 8: 'Capo', 9: '扒譜' };
     const TOOL_TABS = [8, 9, 10];   // 工具分頁（頁面有 #tab-N 才加）：不是課程，不進課程地圖、週數、進度
     const TABS = [1, 2, 3, 4, 5, 6];   // COURSE 有 tab 7 以上（延伸階段）時，init 補進來
     function stagePct(st) {
@@ -7792,7 +7794,8 @@ window.COURSE = {
       });
       TABS.forEach(function (t) {
         const st = stages.filter(function (s) { return +s.tab === t; })[0];
-        bar.appendChild(h('button', { type: 'button', role: 'tab', 'data-tab': t, onclick: function () { showTab(t); } }, t + ' ' + txt(st && st.short || TAB_NAMES[t])));
+        const full = txt(st && st.short || TAB_NAMES[t]);
+        bar.appendChild(h('button', { type: 'button', role: 'tab', 'data-tab': t, title: TAB_BAR[t] ? full : null, onclick: function () { showTab(t); } }, t + ' ' + (TAB_BAR[t] || full)));
       });
       const errs = validateCourse(C);
       errs.forEach(function (e) { console.error('[COURSE] ' + e); });

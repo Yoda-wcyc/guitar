@@ -929,7 +929,18 @@
 
       // ---------- 聲音：原站的做法（正弦波＋指數衰減），一個和弦從低音弦往高音弦刷 ----------
       const VOL = 'gtListen:vol';   // 跟聽音扒譜共用同一份音量（全站一份）
-      function ctx() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; }
+      // 每次播放一個 AudioContext＋總音量節點；停止＝總音量 15ms 淡到 0（原站 v7 的做法）、淡完才 close，不硬切
+      function ctx() {
+        const c = new (window.AudioContext || window.webkitAudioContext)();
+        if (c.state === 'suspended') c.resume();
+        c.master = c.createGain(); c.master.connect(c.destination);
+        return c;
+      }
+      function fadeClose(c) {
+        const t = c.currentTime;
+        c.master.gain.cancelScheduledValues(t); c.master.gain.setValueAtTime(c.master.gain.value, t); c.master.gain.linearRampToValueAtTime(0, t + 0.015);
+        setTimeout(function () { if (c.state !== 'closed') c.close(); }, 40);   // 淡出 15ms＋餘裕；close 一定在淡完之後
+      }
       const midiHz = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
       function chordFreqs(id) {
         const v = CT && CT.voice(id);
@@ -940,7 +951,7 @@
           const t = t0 + i * 0.03, o = c.createOscillator(), g = c.createGain();
           o.type = 'sine'; o.frequency.value = f;
           g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.18 * vol), t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-          o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
+          o.connect(g); g.connect(c.master); o.start(t); o.stop(t + dur + 0.05);
         });
       }
       function mark(i) {
@@ -954,7 +965,7 @@
       function play() {
         const r = st.rs[st.ri]; if (!r) return;
         if (st.playing) { stop(); return; }
-        const c = ctx(), t0 = c.currentTime + 0.05, sp = st.speed, vol = st.mute ? 0 : st.vol / 100, timers = [];
+        const c = actx = ctx(), t0 = c.currentTime + 0.05, sp = st.speed, vol = st.mute ? 0 : st.vol / 100, timers = [];
         const sched = [];
         r.path.forEach(function (id, i) {
           const fs = chordFreqs(id);
@@ -970,7 +981,7 @@
       function stop() {
         if (st.playing) st.playing.forEach(clearTimeout);
         st.playing = null;
-        if (actx && actx.state === 'running') { actx.close(); actx = null; }   // 停止＝把已排程的音一起切掉
+        if (actx) { fadeClose(actx); actx = null; }   // 已排程的音跟著總音量一起淡掉；下次播放開新的 context
         $('cmPlay').textContent = '▶ 播放';
         mark(-1);
       }
