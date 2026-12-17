@@ -8702,8 +8702,11 @@ window.COURSE = {
       ['phBpm', 'phStart', 'phTarget', 'phEvery', 'phStep'].forEach(function (id) { $(id).addEventListener('change', function () { clampAll(); status(); }); });
       volShow();
       select(PHRASES[0].id);
-      let w = 0;
-      window.addEventListener('resize', function () { if (st.p && root.offsetParent && root.clientWidth !== w) { w = root.clientWidth; root.style.minHeight = ''; drawBoard(); } });   // 換寬度：換句時鎖的高度作廢
+      let w = '';
+      window.addEventListener('resize', function () {   // 換寬度：換句時鎖的高度作廢；桌機連視窗高度也算（指板放大倍數跟高度有關）
+        const k = root.clientWidth + (window.innerWidth >= 900 ? 'x' + window.innerHeight : '');
+        if (st.p && root.offsetParent && k !== w) { if (+k.split('x')[0] !== +String(w).split('x')[0]) root.style.minHeight = ''; w = k; drawBoard(); }
+      });
       // 離開這個分頁就停（切分頁只改 hidden）
       const sec = root.closest('.tab-panel');
       if (sec && window.MutationObserver) new MutationObserver(function () { if (sec.hidden && st.play) stop(); if (!sec.hidden) drawBoard(); }).observe(sec, { attributes: true, attributeFilter: ['hidden'] });
@@ -8799,6 +8802,13 @@ window.COURSE = {
       b.svg.setAttribute('aria-label', '指板：整句用到的位置（淡色），播放時亮出現在這個音和手指');
       host.textContent = '';
       host.appendChild(b.svg);
+      // 桌機（≥900px）放大到約兩倍（viewBox 不變，字跟著放大）；但譜上緣到指板下緣要放得進一個視窗，放不下就縮到剛好放得下。只改這一頁的 svg，共用畫法不動
+      if (window.innerWidth >= 900) {
+        const W = +b.svg.getAttribute('width'), H = +b.svg.getAttribute('height');
+        const room = window.innerHeight - stickyH() - 16 - (host.getBoundingClientRect().top - $('phTab').getBoundingClientRect().top);
+        const k = Math.max(1, Math.min(2, (host.clientWidth - 4) / W, room / H));
+        b.svg.setAttribute('width', Math.round(W * k)); b.svg.setAttribute('height', Math.round(H * k));
+      }
       board = b;
       if (st.cur >= 0) mark(st.cur);
     }
@@ -8911,8 +8921,9 @@ window.COURSE = {
       status();
     }
     // 只在按 ▶ 那一下：譜上緣到指板下緣沒完整在視窗內就捲一次（放不下時譜上緣貼齊視窗上方）；播放中、循環、換句都不捲頁面
+    function stickyH() { const sb = document.querySelector('.shared-bar'); return sb && getComputedStyle(sb).position === 'sticky' ? sb.offsetHeight : 0; }   // 吸頂的共用列會蓋住上緣
     function reveal() {
-      const sb = document.querySelector('.shared-bar'), lim = sb && getComputedStyle(sb).position === 'sticky' ? sb.offsetHeight : 0;   // 吸頂的共用列會蓋住上緣
+      const lim = stickyH();
       const top = $('phTab').getBoundingClientRect().top - lim, bottom = $('phBoard').getBoundingClientRect().bottom, ih = window.innerHeight - lim;
       if (top >= 0 && bottom - lim <= ih) return;
       window.scrollBy({ top: bottom - lim - top > ih - 16 || top < 0 ? top - 8 : bottom - lim - ih + 8, behavior: 'instant' });   // 留 8px，播放開始後字列變動不會被切到
