@@ -316,6 +316,7 @@ const DEFAULTS = {
   voiceRel: 0.6,         // 無聲門檻＝這個比例 × 路徑顯著度的第 75 百分位（先追一遍量出主奏大概多強，再追第二遍）
   tailRel: 0.5,          // 尾音延伸的門檻（相對無聲門檻）
   gapBridge: 3,          // 換音瞬間的無聲缺口，幾格以內補起來
+  slideGap: 12, slideKeep: 0.6,   // 滑音途中路徑斷掉的缺口：幾格以內（12 格≈140ms）、缺口裡的聲音還有兩頭的幾成，才試著補成滑音
   voiceMin: 0.1,         // 無聲門檻的下限
   stepPen: 0.02,         // 每移動 1 格（1/3 半音）的懲罰
   jumpPen: 0.22,         // 大跳（超過 localBins）的固定懲罰
@@ -326,13 +327,17 @@ const DEFAULTS = {
   // 起音
   pluckThr: 0.45,        // 撥弦分數（沿 f0 的諧波亮度突增）超過這個＝同一個音上有重新撥弦
   legatoThr: 0.6,        // 換音的那一刻，撥弦分數低於這個＝搥／勾／滑，高於＝撥弦
+  // shortcut: 下面這幾個門檻（和上面的 slideGap／slideKeep）是用合成素材（乾淨＋破音）和 GuitarSet 真人木吉他（原始＋加破音模擬）定的，沒有真實電吉他錄音；有了之後用 tools/tech_test.mjs --gs 的方式重定
+  hfLegato: 1.15,           // 搥／勾：撥弦分數低於 legatoThr、而且寬頻能量漲不到這個倍數，才算「確定沒有撥弦」（真人錄音上再放寬，換弦的撥弦被標成勾弦就會變多）
+  hfSlide: 2,               // 滑音：途中寬頻能量漲到這個倍數以上就不算滑音（合成的滑音最高 1.45 倍）
+  legatoMax: 5,             // 搥／勾最多隔幾個半音（一隻手按得到的範圍）；超過的當一般撥弦
+  jumpMax: 0.7,             // 換音時任意連續兩格（約 23ms）走掉全程的幾成以上＝瞬間跳過去（搥／勾／撥弦）；不到＝連續滑過去（推弦／放弦／滑音）
   repickBp: 0.45,        // 同一個音重新撥弦：還要 Basic Pitch 的 onset 後驗超過這個（有給 basicPitch 才檢查）
   snapMin: 0.5,          // 起點對時：Basic Pitch onset 後驗至少要這麼高才採用
   onsetMinGap: 5,
   // 切音符
   minNoteFrames: 4,      // 短於這個的有聲區段丟掉（約 46ms）
   hmmSwitch: 0.8,        // 半音狀態切換的代價
-  stepMaxFrames: 3,      // 音高在幾格內換完算「階梯」（搥／勾），超過算「平滑」（推弦／滑音）；3 格≈35ms
   passFastFrames: 6,     // 短於這個（約 70ms）的經過音一律併掉：滑過琴格
   passMaxFrames: 9,      // 經過音：短於這個、而且夾在單調移動中間的半音狀態併進移動裡
   dwellTol: 0.3,         // 距離半音多近算「停在那個音上」
@@ -508,6 +513,23 @@ function refine(S, path, P) {
   const { lo0 } = grid(P), nF = S.nF, f0 = new Float32Array(nF), H = P.nHarm, hm = new Float32Array(nF * H);
   const comb = (f, m) => { const hz = mtof(m); let s = 0; for (let h = 1; h <= H; h++) { const x = hz * h; if (x > P.fMaxHz) break; s += Math.sqrt(magAt(S, f, x)); } return s; };
   const nC = Math.round(2 * P.refineSpan / P.refineStep) + 1, sc = new Float32Array(nC);
+  // 滑音途中模型那一半常常不認得（路徑在滑的那一段斷成無聲缺口），滑得快時路徑會一口氣從起點跳到終點。兩邊差 2～7 個半音的缺口／跳點，改成在兩個音之間找音高：
+  // 缺口裡每一格都還夠響、音高一路單調走過去、而且真的經過中間（離兩頭都超過 0.7 個半音），才把路徑補成滑過去的樣子；不然原樣不動（停一下再撥的音不會被接起來）
+  for (let f = 1; f < nF; f++) {
+    if (path[f - 1] < 0 || (path[f] >= 0 && Math.abs(path[f] - path[f - 1]) < 2 * BPS)) continue;
+    let e = f; while (e < nF && path[e] < 0) e++;
+    const a = f - 1; f = e; if (e >= nF || e - a - 1 > P.slideGap) continue;
+    const pa = lo0 + path[a] / BPS, pb = lo0 + path[e] / BPS, D = Math.abs(pb - pa), sg = Math.sign(pb - pa), lo = Math.min(pa, pb);
+    if (D < 2 || D > 7) continue;
+    let w0 = a, w1 = e; while (w0 > 0 && a - w0 < 3 && Math.abs(path[w0 - 1] - path[a]) <= 1) w0--; while (w1 < nF - 1 && w1 - e < 3 && Math.abs(path[w1 + 1] - path[e]) <= 1) w1++;
+    const ref = P.slideKeep * Math.min(comb(a, pa), comb(e, pb)), ms = []; let ok = true, mid = false, far = pa;
+    for (let k = w0; k <= w1 && ok; k++) {
+      let bm = lo, bs = -1; for (let m = lo; m <= lo + D + 1e-6; m += 0.1) { const v = comb(k, m); if (v > bs) { bs = v; bm = m; } }
+      if ((k > a && k < e && bs < ref) || (bm - far) * sg < -0.35) ok = false;
+      if ((bm - far) * sg > 0) far = bm; if (bm - lo > 0.7 && lo + D - bm > 0.7) mid = true; ms.push(bm);
+    }
+    if (ok && mid) for (let k = w0; k <= w1; k++) if (path[k] < 0 || Math.abs(ms[k - w0] - (lo0 + path[k] / BPS)) > 0.5) path[k] = Math.round((ms[k - w0] - lo0) * BPS);
+  }
   for (let f = 0; f < nF; f++) {
     if (path[f] < 0) continue;
     const mc = lo0 + path[f] / BPS; let bi = 0;
@@ -568,7 +590,17 @@ function vibratoMid(q, P) {
   for (let k = 0; k + 1 < ex.length;) {
     let e = k; const mids = [];
     while (e + 1 < ex.length && okSwing(e)) { const m = (q[ex[e]] + q[ex[e + 1]]) / 2; if (mids.length && Math.abs(m - mids[0]) > 0.35) break; mids.push(m); e++; }
-    if (e - k >= P.vibMinSwings) { mids.sort((x, y) => x - y); const m = mids[mids.length >> 1]; for (let i = ex[k]; i <= ex[e]; i++) mid[i] = m; k = e; } else k++;
+    if (e - k >= P.vibMinSwings) {
+      mids.sort((x, y) => x - y); let m = mids[mids.length >> 1], i0 = ex[k], i1 = ex[e];
+      // 按著的音做顫音只會往上抖：顫音開始前音高是停在谷底那一帶 → 這個音的音高是谷底不是中線（推上去才抖的音，開始前停在中線，照舊用中線）
+      const lows = [], pre = []; for (let j = k; j <= e; j++) if (q[ex[j]] < q[ex[j === k ? j + 1 : j - 1]]) lows.push(q[ex[j]]);
+      for (let i = Math.max(1, i0 - 16); i < i0 && i < n - 1; i++) if (Math.abs(q[i + 1] - q[i - 1]) < 0.04) pre.push(q[i]);
+      if (pre.length >= 3 && lows.length) {
+        lows.sort((x, y) => x - y); pre.sort((x, y) => x - y); const lo = lows[lows.length >> 1], pv = pre[pre.length >> 1];
+        if (Math.abs(pv - lo) < Math.abs(pv - m)) { m = lo; for (let c = 0; c < P.vibHalfMax && i0 > 0 && q[i0 - 1] > lo + 0.1; c++) i0--; for (let c = 0; c < P.vibHalfMax && i1 < n - 1 && q[i1 + 1] > lo + 0.1; c++) i1++; }   // 第一下和最後一下往上的半個擺動也算進來
+      }
+      for (let i = i0; i <= i1; i++) mid[i] = m; k = e;
+    } else k++;
   }
   return mid;
 }
@@ -593,9 +625,16 @@ function quantize(q, vmid, P) {
   return st;
 }
 
+// ---------- 撥弦的第二個線索：寬頻能量。一階差分（高頻加重）的短窗 RMS，每格一個值 ----------
+// 撥弦那一下弦被重新激發，高頻會突然變多（破音壓過之後音量不變，高頻還是看得出來）；搥、勾、滑、推都沒有這個突增
+function hfCurve(y, nF) {
+  const hf = new Float32Array(nF);
+  for (let f = 0; f < nF; f++) { let s = 0; const a = Math.max(1, f * HOP - HOP / 2), b = Math.min(y.length, f * HOP + HOP / 2); for (let j = a; j < b; j++) { const d = y[j] - y[j - 1]; s += d * d; } hf[f] = Math.sqrt(s / HOP); }
+  return hf;
+}
 // ---------- 切音符＋判技法 ----------
 // 回傳的音符：{ k0, k1（格）, midi（按的那一格的音）, art: 'pick'|'h'|'p'|'/'|'\\', bend, release, prebend, vibrato, conf }
-function segment(f0, on, peaks, sal, path, P) {
+function segment(f0, on, peaks, sal, path, P, hf, dbg) {
   const nF = f0.length, notes = [];
   // 調音偏差：穩定格的小數部分取眾數（整首歌偏高或偏低幾十音分時先扣掉）
   const hist = new Float32Array(20); let cnt = 0;
@@ -621,14 +660,20 @@ function segment(f0, on, peaks, sal, path, P) {
     // 區間內撥弦分數的最大值與位置
     const plk = (i0, i1) => { let m = 0; for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) if (on[a + i] > m) m = on[a + i]; return m; };
     const plkAt = (i0, i1) => { let bi = Math.max(0, i0); for (let i = bi; i <= Math.min(n - 1, i1); i++) if (on[a + i] > on[a + bi]) bi = i; return bi; };
-    // 經過音：夾在單調移動中間、很短、而且音高線沒有真的停在上面 → 併掉
+    // 寬頻能量漲幾倍：i0～i1 格的最大值 ÷ i0 前三格的中位數
+    const hfx = (i0, i1) => { const pre = [hf[a + Math.max(0, i0 - 3)], hf[a + Math.max(0, i0 - 2)], hf[a + Math.max(0, i0 - 1)]].sort((u, v) => u - v)[1]; let post = 0; for (let k = Math.max(0, i0); k <= Math.min(n - 1, i1); k++) post = Math.max(post, hf[a + k]); return post / (pre + 1e-9); };
+    // 經過音：夾在單調移動中間、很短、而且音高線沒有真的停在上面 → 併掉（lv＝已經併到哪一格）
     for (let pass = 0; pass < 3; pass++) {
       const out = [];
       for (let i = 0; i < runs.length; i++) {
         const r = runs[i], p = out[out.length - 1], nx = runs[i + 1];
-        const mono = p && nx && ((p.n < r.n && r.n < nx.n) || (p.n > r.n && r.n > nx.n));
+        // 經過音是一格一格走到的（或連續滑到的）；一口氣跳兩個半音以上才到的是一個新的音（之後可能接推弦），不能併
+        const leap = Math.max(Math.abs(q[r.a] - q[Math.max(0, r.a - 1)]), Math.abs(q[Math.min(n - 1, r.a + 1)] - q[r.a]), Math.abs(q[Math.max(0, r.a - 1)] - q[Math.max(0, r.a - 2)])) >= 1.6;
+        const mono = !leap && p && nx && ((p.n < r.n && r.n < nx.n) || (p.n > r.n && r.n > nx.n));
         const glitch = r.b - r.a <= 2 && p && nx;
-        if ((mono && (r.b - r.a < P.passFastFrames || (r.b - r.a < P.passMaxFrames && plk(r.a - 2, r.a + 2) < P.pluckThr))) || glitch) { p.b = r.b; continue; }   // 先併給前一段，邊界之後重算
+        // 慢一點的滑音（每格停 70～100ms）：一格一格走、確定沒有撥弦才併；不是一格一格走的（例如 5h7h8）是連奏的音，不能併
+        const crawl = mono && r.b - r.a < P.passMaxFrames && Math.abs(r.n - (p.lv ?? p.n)) === 1 && Math.abs(nx.n - r.n) === 1 && plk(r.a - 2, r.a + 2) < P.legatoThr && hfx(r.a - 1, r.a + 2) < P.hfLegato;
+        if ((mono && (r.b - r.a < P.passFastFrames || (r.b - r.a < P.passMaxFrames && plk(r.a - 2, r.a + 2) < P.pluckThr))) || crawl || glitch) { p.b = r.b; if (mono) p.lv = r.n; continue; }   // 先併給前一段，邊界之後重算
         if (p && p.n === r.n) { p.b = r.b; continue; }
         out.push({ ...r });
       }
@@ -645,7 +690,15 @@ function segment(f0, on, peaks, sal, path, P) {
       const tau = iR - iL, d = Z.n - X.n; let stair = 0;
       if (Math.abs(d) >= 2 && tau > 1) { let c = 0, t = 0; for (let k = iL + 1; k < iR; k++) { t++; const fr = Math.abs(q[k] - Math.round(q[k])); if (fr <= 0.2 && Math.round(q[k]) !== X.n && Math.round(q[k]) !== Z.n) c++; } stair = t ? c / t : 0; }
       const onStr = plk(iL - 1, iR + 3);
-      trans.push({ iL, iR, tau, d, stair, onStr, onset: onStr >= P.legatoThr ? plkAt(iL - 1, iR + 3) : -1 });
+      const hfr = hfx(iL, iR + 2);
+      // 最大的一跳佔全程幾成：從離開舊音前兩格到站穩新音後兩格，任意連續兩格（約 23ms）走掉的最大距離 ÷ 全程
+      const j0 = Math.max(X.a, iL - 2), j1 = Math.min(Z.b - 1, iR + 2); let jmax = 0, j1max = 0;
+      for (let k = j0; k < j1; k++) { jmax = Math.max(jmax, Math.abs(q[Math.min(j1, k + 2)] - q[k])); j1max = Math.max(j1max, Math.abs(q[k + 1] - q[k])); }
+      const jump = Math.max(jmax, j1max * P.jumpMax / 0.55) / (Math.abs(q[j1] - q[j0]) + 1e-9);      // 單獨一格就走掉 55% 以上也算跳（中間夾一兩格歪掉的值的那種）
+      // 兩段實際差多少（各取中位數）：差不到 0.7 個半音＝同一個音的音高晃了一下（用力撥的那一下會偏高、放鬆又回來），不是換音也不是推弦
+      const med = R => { const v = Array.from(q.subarray(R.a, R.b)).sort((u, w) => u - w); return v[v.length >> 1]; }, shallow = Math.abs(med(Z) - med(X)) < 0.7;
+      trans.push({ iL, iR, tau, d, stair, onStr, hfr, jump, shallow, onset: onStr >= P.legatoThr ? plkAt(iL - 1, iR + 3) : -1 });
+      if (dbg) dbg.push({ t: (a + iR) * DT, from: X.n, to: Z.n, tau, stair: +stair.toFixed(2), on: +onStr.toFixed(2), hfr: +hfr.toFixed(2), jump: +jump.toFixed(2) });
     }
     // 走一遍，組音符
     let cur = null;
@@ -653,19 +706,32 @@ function segment(f0, on, peaks, sal, path, P) {
     runs.forEach((r, i) => {
       if (i === 0) push(r.a, r.n, 'pick', 1);
       else {
-        const t = trans[i], d = t.d, ad = Math.abs(d), smooth = t.tau > P.stepMaxFrames;
-        const weak = clamp(1 - t.onStr / P.legatoThr, 0, 1);                               // 沒有起音的把握
+        const t = trans[i], d = t.d, ad = Math.abs(d);
+        // 音高怎麼過去的：連續滑過去，還是瞬間跳過去（看音高線的形狀，不看花了幾格：真人換弦時音高線會先往新音歪一點再跳，格數會騙人）
+        const smooth = t.jump < P.jumpMax;
+        // 有沒有撥弦：兩個線索（諧波變亮、寬頻能量突增）都說沒有，才算「確定沒撥」；連續滑過去的途中要很明顯才算撥弦
+        const legato = t.onStr < P.legatoThr && t.hfr < P.hfLegato, picked = t.onStr >= 2 * P.pluckThr;   // 寬頻能量不拿來判「中途有撥弦」：有鼓的時候鼓點會讓它亂跳
+        const weak = clamp(1 - t.onStr / P.legatoThr, 0, 1);                                // 沒有起音的把握
         const stairs = smooth && ad >= 2 && t.stair >= P.stairThr;                          // 逐格的階梯＝滑音；途中的撥弦分數是手指過琴格的雜音，不算撥弦
-        if (stairs) push(t.iR, r.n, d > 0 ? '/' : '\\', clamp(0.5 + 0.4 * t.stair, 0.3, 0.95));
-        else if (t.onset >= 0 && (!smooth || t.onStr >= 2 * P.pluckThr)) push(clamp(t.onset - 1, t.iL, r.b - 1), r.n, 'pick', clamp(t.onStr / P.legatoThr - 0.5, 0.3, 1));
-        else if (!smooth) push(t.iR, r.n, d > 0 ? 'h' : 'p', 0.4 + 0.6 * weak);
+        const at = () => clamp(t.onset >= 0 ? t.onset - 1 : t.iR, t.iL, r.b - 1);
+        // 滑音途中寬頻能量一下子變成 hfSlide 倍以上＝其實重新撥了弦（換弦撥低音時音高線會像滑過去），當一般撥弦
+        const slide = conf => t.hfr >= P.hfSlide ? push(at(), r.n, 'pick', 0.5) : push(t.iR, r.n, d > 0 ? '/' : '\\', conf);
+        if (t.shallow && !(t.onset >= 0 && !smooth)) cur.nRuns++;                          // 音高只晃了一下、也沒有重新撥：還是同一個音，不切也不標
+        else if (stairs) slide(clamp(0.5 + 0.4 * t.stair, 0.3, 0.95));
+        else if (!smooth) {
+          // 瞬間跳過去：確定沒撥弦、而且在一隻手按得到的範圍內＝搥／勾；其他（包含沒把握的）一律當一般撥弦
+          if (legato && ad <= P.legatoMax) push(t.iR, r.n, d > 0 ? 'h' : 'p', 0.4 + 0.6 * weak);
+          else push(at(), r.n, 'pick', clamp(t.onStr / P.legatoThr - 0.5, 0.3, 1));
+        } else if (picked) push(at(), r.n, 'pick', clamp(t.onStr / P.legatoThr - 0.5, 0.3, 1));
         else {
           const bendLike = ad <= P.bendMax && (ad < 2 || t.stair < P.stairThr);
           const bc = clamp(0.45 + 0.25 * Math.min(1, t.tau / 10) + 0.3 * (ad < 2 ? 0.5 : 1 - t.stair / P.stairThr), 0.3, 0.95);
           if (d > 0 && bendLike && !cur.bend && cur.level === cur.midi && !cur.prebend) { cur.bend = d; cur.level = r.n; cur.conf.bend = bc; cur.nRuns++; }
+          else if (d > 0 && bendLike && cur.bend && !cur.release && cur.level === cur.midi + cur.bend && cur.bend + d <= P.bendMax) { cur.bend += d; cur.level = r.n; cur.nRuns++; }   // 慢慢推：中途經過的那個半音不切開
           else if (d < 0 && cur.level > cur.midi && r.n === cur.midi) { cur.release = true; cur.level = r.n; cur.conf.release = clamp(0.5 + 0.4 * Math.min(1, t.tau / 10), 0, 0.95); cur.nRuns++; }
+          else if (d < 0 && cur.level > cur.midi && r.n > cur.midi && !cur.prebend) { cur.level = r.n; cur.nRuns++; }                     // 慢慢放：還沒放到底
           else if (d < 0 && bendLike && cur.art === 'pick' && cur.nRuns === 1 && !cur.bend && !cur.prebend) { cur.prebend = ad; cur.midi = r.n; cur.level = r.n; cur.release = true; cur.conf.prebend = bc * 0.8; cur.nRuns++; }
-          else push(t.iR, r.n, d > 0 ? '/' : '\\', clamp(ad > P.bendMax ? 0.85 : 0.4 + 0.5 * t.stair, 0.3, 0.95));
+          else slide(clamp(ad > P.bendMax ? 0.85 : 0.4 + 0.5 * t.stair, 0.3, 0.95));
         }
       }
       // 同一個音上的重新撥弦
@@ -942,11 +1008,10 @@ function transcribe(pcm, sampleRate, options = {}) {
   lap('track');
   const R = refine(S, path, P); lap('refine');
   const O = onsetCurve(S, R, bp, idx, P), peaks = pickOnsets(O, !!bp, P); lap('onset');
-  const seg = segment(R.f0, O.on, peaks, sal, path, P);
+  const dbgT = options.debug ? [] : null, seg = segment(R.f0, O.on, peaks, sal, path, P, hfCurve(y, S.nF), dbgT);
   const notes = seg.notes.filter(n => n.k1 - n.k0 >= 2);
   if (bp) snapOnsets(notes, bp, idx, P);
   for (const n of notes) { n.t = +(n.k0 * DT).toFixed(3); n.dur = +((n.k1 - n.k0) * DT).toFixed(3); }
-  finger(notes, P, { handTrack: options.handTrack }); lap('notes');
   // 這段靠不靠得住：conf＝音符把握度的中位數（對的音多半 0.5 以上；主奏被樂團蓋住時掉到 0.5 上下、而且跟多抓的音分不開）、voiced＝有聲的比例
   const cs = notes.map(n => n.conf.note).sort((a, b) => a - b); let nv = 0; for (let f = 0; f < S.nF; f++) if (R.f0[f]) nv++;
   const quality = { conf: cs.length ? cs[cs.length >> 1] : 0, voiced: +(nv / Math.max(1, S.nF)).toFixed(3) };
@@ -955,6 +1020,9 @@ function transcribe(pcm, sampleRate, options = {}) {
   quality.masked = notes.length >= 4 && (quality.conf < 0.53 || (quality.conf < 0.57 && quality.voiced > 0.93));
   // 雜音和音準（只在有 basicPitch 時找雜音）。有伴奏、或主奏可能被蓋住時不標雜音：伴奏的音看起來就像多出來的音
   Object.assign(quality, bp ? findExtras(notes, bp, idx, S, P) : { poly: 0, bass: 0 }); quality.ref = quality.masked || quality.poly > P.polyMax || quality.bass > P.bassMax;
+  // 有伴奏、和弦段、或主奏可能被蓋住時不標搥／勾：「有沒有撥弦」的兩個線索都會被別的聲音蓋掉（伴奏一直在響＝寬頻能量看不出突增），標了多半是錯的。推弦、滑音、顫音看的是音高線，照標
+  if (quality.ref) for (const n of notes) if (n.art === 'h' || n.art === 'p') { n.art = 'pick'; n.conf.tech = 0.3; }
+  finger(notes, P, { handTrack: options.handTrack }); lap('notes');
   for (const n of notes) { n.pd = pitchDev(n, R.f0, seg.tune, P); n.noise = bp && !quality.ref && n.string ? noiseOf(n, { s: n.string, f: n.fret }) : null; }
   const out = notes.map(n => ({
     t: n.t, dur: n.dur, midi: n.midi, name: noteName(n.midi), string: n.string, fret: n.fret,
@@ -965,7 +1033,7 @@ function transcribe(pcm, sampleRate, options = {}) {
   }));
   const res = { sr: SR, mode, tuningCents: Math.round(seg.tune * 100), contour: { dt: DT, midi: R.f0 }, notes: out, tab: tabText(out), meta: { ms: { ...T, total: Math.round(now() - t0) }, frames: S.nF, seconds: +(y.length / SR).toFixed(2), quality }, score: scoreOf(out, P) };
   if (res.score) { res.score.ref = quality.ref; res.score.tune = Math.abs(res.tuningCents) >= P.tuneHint ? res.tuningCents : 0; }
-  if (options.debug) res.debug = { onset: O.on, flux: O.flux, bpo: O.bpo, peaks, path, sal, K, hm: R.hm, voiceThr: P.voiceThr };
+  if (options.debug) res.debug = { trans: dbgT, onset: O.on, flux: O.flux, bpo: O.bpo, peaks, path, sal, K, hm: R.hm, voiceThr: P.voiceThr };
   return res;
 }
 
