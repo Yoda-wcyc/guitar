@@ -282,6 +282,13 @@
     .tabbar button { background: #fff; color: #6d4c41; border: 1px solid #d7ccc8; border-radius: 999px; padding: 7px 14px; }
     .tabbar button:hover { background: #efebe9; }
     .tabbar button[aria-selected="true"] { background: #6d4c41; color: #fff; border-color: #6d4c41; }
+    /* v12 分頁兩層：第一排分類（底線標選中），第二排只顯示目前分類的分頁 */
+    .tabgroups { display: flex; gap: 6px; justify-content: center; max-width: 1100px; margin: 10px auto 0; }
+    .tabgroups button { background: transparent; color: #8d6e63; border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 6px 16px; font-size: 15px; font-weight: bold; }
+    .tabgroups button:hover { background: #efebe9; }
+    .tabgroups button[aria-selected="true"] { color: #3e2723; border-bottom-color: #6d4c41; }
+    .tabgroups + .tabbar { margin-top: 6px; }
+    .tabbar button[hidden] { display: none; }
     .course-map { max-width: 1100px; margin: 0 auto 8px; display: grid; grid-template-columns: repeat(var(--cm-n, 6), minmax(0, 1fr)); gap: 6px; }   /* --cm-n＝格子數（有延伸階段時 7） */
     .cm-cell { background: #fff; color: #6d4c41; border: 1px solid #ece5e0; border-radius: 8px; padding: 7px 9px; text-align: left; font-size: 12px; line-height: 1.45; }
     .cm-cell:hover { background: #faf8f5; border-color: #bcaaa4; }
@@ -389,7 +396,9 @@
       .box, .ex { padding: 10px 12px; }
     }
     @media (max-width: 480px) {
-      .course-map { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* 360–390 寬三欄放不下「3 大調＋自然小調」，「調」會一個字掉到第二行 */
+      .course-map { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .tabbar { gap: 4px; }
+      .tabbar button { padding: 7px 9px; }   /* v12：一個分類最多 4 個分頁，360 寬也排成一排 */   /* 360–390 寬三欄放不下「3 大調＋自然小調」，「調」會一個字掉到第二行 */
     }
     @media (max-width: 359px) {
       /* 320 寬：節拍器一列、伴奏＋標籤一列，播放中也壓在兩列（360 以上不動）：按鈕左右內距、輸入框、燈距、列內間距再縮 */
@@ -7673,6 +7682,11 @@ window.COURSE = {
     const TAB_NAMES = { 1: '指法庫', 2: '指板地圖', 3: '大調＋自然小調', 4: '三和弦琶音', 5: '五聲音階', 6: '即興應用', 7: '延伸音階', 8: 'Capo移調', 9: '聽音扒譜', 10: '和弦地圖' };
     // 分頁列專用的短名（10 個分頁在 375 寬手機排 3 排）；頁內標題、課程地圖照用全名，全名放在按鈕 title
     const TAB_BAR = { 3: '大小調', 4: '琶音', 6: '即興', 7: '延伸', 8: 'Capo', 9: '扒譜' };
+    // 分頁列兩層：分類 → 分頁。要搬分頁、改分類名只改這張表（分類內照表上的順序排）；表上沒列到的分頁自動放進最後一類，不會消失
+    const TAB_GROUPS = [{ name: '入門', tabs: [1, 2, 3] }, { name: '進階', tabs: [4, 5, 6, 7] }, { name: '工具', tabs: [8, 9, 10] }];
+    function groupOf(t) { for (let i = 0; i < TAB_GROUPS.length; i++) if (TAB_GROUPS[i].tabs.indexOf(+t) >= 0) return i; return TAB_GROUPS.length - 1; }
+    const tabOrder = function (t) { const g = groupOf(t), k = TAB_GROUPS[g].tabs.indexOf(+t); return g * 1000 + (k < 0 ? 999 : k); };
+    const groupLast = {};   // 每個分類這次瀏覽最後看的分頁：按分類鈕回到那一頁
     const TOOL_TABS = [8, 9, 10];   // 工具分頁（頁面有 #tab-N 才加）：不是課程，不進課程地圖、週數、進度
     const TABS = [1, 2, 3, 4, 5, 6];   // COURSE 有 tab 7 以上（延伸階段）時，init 補進來
     function stagePct(st) {
@@ -7695,6 +7709,11 @@ window.COURSE = {
       n = TABS.indexOf(+n) >= 0 ? +n : 1;
       document.querySelectorAll('.tab-panel').forEach(function (p) { p.hidden = +p.dataset.tab !== n; });
       document.querySelectorAll('#tabbar button').forEach(function (b) { b.setAttribute('aria-selected', String(+b.dataset.tab === n)); });
+      // 分類跟著分頁走（課程地圖、記住的上次分頁、頁內互連都經過這裡）：分類鈕換選中、第二排只留這一類的分頁
+      const g = groupOf(n);
+      groupLast[g] = n;
+      document.querySelectorAll('#tabGroups button').forEach(function (b) { b.setAttribute('aria-selected', String(+b.dataset.group === g)); });
+      document.querySelectorAll('#tabbar button').forEach(function (b) { b.hidden = groupOf(b.dataset.tab) !== g; });
       document.querySelectorAll('.cm-cell').forEach(function (c) { c.classList.toggle('current', +c.dataset.tab === n); });
       document.body.className = document.body.className.replace(/\btab-\d+\b/g, '').trim() + ' tab-' + n;
       ui.tab = n;
@@ -7792,7 +7811,13 @@ window.COURSE = {
         const all = document.querySelectorAll('.tab-panel');
         all[all.length - 1].after(h('section', { class: 'tab-panel course-panel', id: 'tab-' + t, role: 'tabpanel', 'data-tab': t, hidden: true }));
       });
-      TABS.forEach(function (t) {
+      const gbar = h('div', { class: 'tabgroups', id: 'tabGroups', role: 'tablist', 'aria-label': '分類' });
+      TAB_GROUPS.forEach(function (g, i) {
+        const ts = TABS.filter(function (t) { return groupOf(t) === i; }).sort(function (a, b) { return tabOrder(a) - tabOrder(b); });
+        if (ts.length) gbar.appendChild(h('button', { type: 'button', role: 'tab', 'data-group': i, 'aria-controls': 'tabbar', onclick: function () { showTab(groupLast[i] || ts[0]); } }, g.name));
+      });
+      bar.before(gbar);
+      TABS.slice().sort(function (a, b) { return tabOrder(a) - tabOrder(b); }).forEach(function (t) {
         const st = stages.filter(function (s) { return +s.tab === t; })[0];
         const full = txt(st && st.short || TAB_NAMES[t]);
         bar.appendChild(h('button', { type: 'button', role: 'tab', 'data-tab': t, title: TAB_BAR[t] ? full : null, onclick: function () { showTab(t); } }, t + ' ' + (TAB_BAR[t] || full)));
