@@ -1,9 +1,42 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant-TW" data-page="index">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>吉他指法庫</title>
+  <script>
+/* v15 外殼：前半（主題）要放在 <head>、畫面出來前就跑；後半（導覽）等 body 有了才插。整支放 <head> 也可以。 */
+(function () {
+  'use strict';
+  const KEY = 'guitar_theme', root = document.documentElement, mq = window.matchMedia('(prefers-color-scheme: dark)');
+  let mem = null;   // 瀏覽器不給用 localStorage 時，至少這一頁記得住
+  function saved() {
+    try { mem = localStorage.getItem(KEY) || mem; } catch (e) { }
+    return mem === 'light' || mem === 'dark' ? mem : null;
+  }
+  function sync() {
+    const t = saved() || (mq.matches ? 'dark' : 'light');
+    if (root.dataset.theme === t) return;
+    root.dataset.theme = t;
+    document.dispatchEvent(new CustomEvent('guitar:theme', { detail: t }));
+  }
+  function setTheme(t) {
+    if (t !== 'light' && t !== 'dark') return;
+    mem = t;
+    try { localStorage.setItem(KEY, t); } catch (e) { }
+    sync();
+  }
+  window.GuitarShell = {
+    theme: function () { return root.dataset.theme; },
+    setTheme: setTheme,
+    toggleTheme: function () { setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark'); }
+  };
+  mq.addEventListener('change', sync);
+  window.addEventListener('storage', function (e) { if (e.key === KEY) sync(); });
+  window.addEventListener('pageshow', sync);   // 從扒譜頁切了主題再按上一頁回來
+  sync();
+})();
+  </script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -272,255 +305,587 @@
       .toolbar .divider { display: none; }
     }
 
-    /* ==================== v1 課程介面（以下皆為新增，上方原站樣式不動） ==================== */
+    /* ==================== v15 主題與外殼（theme.css：三頁共用） ====================
+       變數名稱固定，淺／深各一套；SVG 也用這些變數上色，切換不用重畫。
+       --g-bd-fg＝指板「外面」（卡片上）的格數字、弦名；要寫在指板「裡面」的字用 --g-bd-in。 */
+    :root, :root[data-theme="light"] {
+      color-scheme: light;
+      --g-bg: #f5f0e6; --g-card: #ffffff; --g-card2: #faf8f5; --g-line: #d7ccc8;
+      --g-fg: #3e2723; --g-dim: #75574c;
+      --g-acc: #6d4c41; --g-acc-fg: #ffffff; --g-hi: #9a4a00;
+      --g-ok: #2e7d32; --g-bad: #c62828; --g-shadow: 0 2px 8px rgba(62,39,35,0.10);
+      --g-bd-bg: #3e2723; --g-bd-line: #cbbdb6; --g-bd-fg: #75574c; --g-bd-in: #e6dbd6;
+      --g-dot-root: #d32f2f; --g-dot-root-fg: #ffffff;
+      --g-dot-chord: #ffb300; --g-dot-chord-fg: #3e2723;
+      --g-dot-scale: #efebe9; --g-dot-scale-fg: #3e2723;
+      --g-dot-accent: #7e57c2; --g-dot-accent-fg: #ffffff;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --g-bg: #0b1322; --g-card: #13203a; --g-card2: #1b2b4b; --g-line: #35486f;
+      --g-fg: #e8edf6; --g-dim: #a9b6cc;
+      --g-acc: #f5a623; --g-acc-fg: #1a1205; --g-hi: #ffcf70;
+      --g-ok: #7ed389; --g-bad: #ff8a80; --g-shadow: 0 2px 10px rgba(0,0,0,0.35);
+      --g-bd-bg: #070c16; --g-bd-line: #7486aa; --g-bd-fg: #a9b6cc; --g-bd-in: #c3cee2;
+      --g-dot-root: #d93636; --g-dot-root-fg: #ffffff;
+      --g-dot-chord: #f5a623; --g-dot-chord-fg: #1a1205;
+      --g-dot-scale: #cdd8ec; --g-dot-scale-fg: #0b1322;
+      --g-dot-accent: #8458cf; --g-dot-accent-fg: #ffffff;
+    }
+    :root { --g-top-h: 44px; --g-nav-h: 0px; }
+    :root[data-theme] {   /* 扒譜、和弦地圖原本的變數接過來 */
+      --ls-bg: var(--g-bg); --ls-card: var(--g-card); --ls-line: var(--g-line); --ls-fg: var(--g-fg);
+      --ls-dim: var(--g-dim); --ls-acc: var(--g-acc); --ls-acc2: var(--g-hi);
+    }
+    @media (max-width: 759.98px) { :root { --g-nav-h: calc(52px + env(safe-area-inset-bottom, 0px)); } }
+
+    /* 底色、字色、讓出上下導覽的高度 */
+    html { background: var(--g-bg); scroll-padding: calc(var(--g-top-h) + 8px) 0 calc(var(--g-nav-h) + 8px); }
+    body { background: var(--g-bg); color: var(--g-fg); padding-top: calc(var(--g-top-h) + 12px); padding-bottom: calc(var(--g-nav-h) + 20px); }
+
+    /* 原站共用元件（:where 不加特異度，各線自己的樣式照樣蓋得過） */
+    :where([data-page="index"]) h2 { color: var(--g-fg); }
+    :where([data-page="index"]) select, :where([data-page="index"]) input { background: var(--g-card2); color: var(--g-fg); border-color: var(--g-line); }
+    :where([data-page="index"]) select:focus, :where([data-page="index"]) input:focus { background: var(--g-card); border-color: var(--g-acc); }
+    :where([data-page="index"]) button { background: var(--g-acc); color: var(--g-acc-fg); }
+    :where([data-page="index"]) button:hover { background: color-mix(in srgb, var(--g-acc) 85%, var(--g-fg)); }
+    a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--g-hi); outline-offset: 2px; }
+
+    /* 頂列＋導覽：手機導覽固定在底部，760px 以上跟站名同一列 */
+    .g-top { position: fixed; z-index: 60; top: 0; left: 0; right: 0; height: var(--g-top-h); display: flex; align-items: center; gap: 8px; padding: 0 12px;
+      box-sizing: border-box; background: var(--g-card); color: var(--g-fg); box-shadow: 0 1px 0 var(--g-line); font: 15px/1.2 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif; }
+    .g-top a { display: flex; align-items: center; justify-content: center; color: var(--g-dim); text-decoration: none; }
+    .g-top .g-name { height: 100%; font-weight: bold; color: var(--g-fg); white-space: nowrap; }
+    #gNav { display: flex; height: 100%; margin-left: 12px; }
+    #gNav a { box-sizing: border-box; min-width: 72px; padding: 0 12px; border-bottom: 3px solid transparent; border-top: 3px solid transparent; }
+    #gNav a:hover { color: var(--g-fg); }
+    #gNav a[aria-current="page"] { color: var(--g-hi); font-weight: bold; border-bottom-color: var(--g-hi); }
+    .g-top a:focus-visible, .g-top button:focus-visible { outline-offset: -3px; }
+    .g-top #gTheme { margin-left: auto; height: 100%; min-width: 56px; padding: 0 10px; border: 0; border-radius: 0; background: transparent; color: var(--g-dim); font: inherit; cursor: pointer; transform: none; }
+    .g-top #gTheme:hover { color: var(--g-fg); }
+    @media (max-width: 759.98px) {
+      #gNav { box-sizing: border-box; position: fixed; left: 0; right: 0; bottom: 0; height: var(--g-nav-h); margin: 0; padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--g-card); box-shadow: 0 -1px 0 var(--g-line); }
+      #gNav a { flex: 1 1 0; min-width: 0; padding: 0 4px; border-bottom-color: transparent; }
+      #gNav a[aria-current="page"] { border-bottom-color: transparent; border-top-color: var(--g-hi); }
+    }
+    @media print { .g-top { display: none; } }
+    /* ==================== 課程引擎：節拍器列、課程頁、題卡、指板圖、測驗（顏色只用 theme.css 的 --g-*） ==================== */
     [hidden] { display: none !important; }
-    .site-head { text-align: center; margin: 0 0 8px; }
-    .site-head h1 { margin: 0; color: #5d4037; font-size: 24px; }
-    .site-head p { margin: 4px 0 0; color: #8d6e63; font-size: 13px; }
-    #tab-1 > h2 { display: none; }   /* 原站標題跟頁首站名重複：DOM 保留、只藏起來 */
-    .tabbar { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: 1100px; margin: 10px auto; }
-    .tabbar button { background: #fff; color: #6d4c41; border: 1px solid #d7ccc8; border-radius: 999px; padding: 7px 14px; }
-    .tabbar button:hover { background: #efebe9; }
-    .tabbar button[aria-selected="true"] { background: #6d4c41; color: #fff; border-color: #6d4c41; }
-    /* v12 分頁兩層：第一排分類（底線標選中），第二排只顯示目前分類的分頁 */
-    .tabgroups { display: flex; gap: 6px; justify-content: center; max-width: 1100px; margin: 10px auto 0; }
-    .tabgroups button { background: transparent; color: #8d6e63; border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 6px 16px; font-size: 15px; font-weight: bold; }
-    .tabgroups button:hover { background: #efebe9; }
-    .tabgroups button[aria-selected="true"] { color: #3e2723; border-bottom-color: #6d4c41; }
-    .tabgroups + .tabbar { margin-top: 6px; }
-    .tabbar button[hidden] { display: none; }
-    .course-map { max-width: 1100px; margin: 0 auto 8px; display: grid; grid-template-columns: repeat(var(--cm-n, 6), minmax(0, 1fr)); gap: 6px; }   /* --cm-n＝格子數（有延伸階段時 7） */
-    .cm-cell { background: #fff; color: #6d4c41; border: 1px solid #ece5e0; border-radius: 8px; padding: 7px 9px; text-align: left; font-size: 12px; line-height: 1.45; }
-    .cm-cell:hover { background: #faf8f5; border-color: #bcaaa4; }
-    .cm-cell.current { border-color: #8d6e63; box-shadow: 0 0 0 2px rgba(141,110,99,0.25); }
-    .cm-cell b { display: block; font-size: 13px; color: #5d4037; }
-    .cm-bar { height: 5px; background: #efebe9; border-radius: 3px; margin: 4px 0 2px; overflow: hidden; }
-    .cm-bar i { display: block; height: 100%; background: #8d6e63; }
-    .cm-cell.ext { border-style: dashed; border-color: #bcaaa4; background: #fcfbf9; }
-    .cm-ext { display: inline-block; margin-left: 4px; padding: 0 6px; border: 1px solid #bcaaa4; border-radius: 999px; font-size: 11px; font-weight: normal; color: #6d4c41; vertical-align: 1px; }
-    .cm-rec { display: inline-block; margin-top: 2px; padding: 0 6px; border-radius: 999px; background: #ff7043; color: #fff; font-size: 11px; }
-    .cm-total { grid-column: 1 / -1; text-align: center; font-size: 12px; color: #8d6e63; }
-    .daily { max-width: 1100px; margin: 0 auto 8px; background: #fff; border-radius: 8px; border: 1px solid #ece5e0; padding: 6px 12px; font-size: 13px; color: #5d4037; }
-    .daily summary { cursor: pointer; color: #6d4c41; }
-    .daily-blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 8px 0; }
-    .daily-block { background: #faf8f5; border-radius: 6px; padding: 6px 8px; }
-    .daily-block b { color: #5d4037; }
-    .shared-bar { position: sticky; top: 0; z-index: 30; max-width: 1100px; margin: 0 auto 12px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: center; background: #fff; border-radius: 10px; padding: 8px 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); font-size: 13px; color: #5d4037; }
-    body.tab-1 .shared-bar { position: static; }
+    #tab-1 > h2 { display: none; }   /* 原站標題跟站名重複：DOM 保留、只藏起來 */
+    .tab-panel:focus { outline: none; }   /* 換頁時焦點移到整頁，不用畫框 */
+    .muted { color: var(--g-dim); font-size: 13px; }
+    .engine-alert { max-width: 1100px; margin: 0 auto 10px; background: var(--g-card); color: var(--g-bad); border: 1px solid var(--g-bad); border-radius: 8px; padding: 8px 12px; font-size: 13px; white-space: pre-line; }
+
+    /* 共用節拍器列：階段頁黏在頂列下面；練習畫面由 today.js 搬進底部固定列 */
+    .shared-bar { position: sticky; top: var(--g-top-h); z-index: 30; max-width: 860px; margin: 0 auto 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; justify-content: center; background: var(--g-card); border: 1px solid var(--g-line); border-radius: 10px; padding: 6px 12px; box-shadow: var(--g-shadow); font-size: 13px; color: var(--g-fg); }
+    .shared-bar.docked { position: static; }
     /* 伴奏中放不下：引擎先 sb-fit1 藏字樣與伴奏名（「現在」在下面 761px 以上那段藏），還不夠才 sb-fit2 藏標籤切換，再不夠 sb-fit3（引擎把停止鈕改「■」、小節數改「N／M」）；列高跟沒伴奏時一樣（停止就還原） */
     .shared-bar.sb-fit1 .sb-label, .shared-bar.sb-fit1 .sb-unit, .shared-bar.sb-fit1 .sb-pname, .shared-bar.sb-fit2 > .sb-group:last-child { display: none; }
     .shared-bar.sb-measure * { transition: none !important; }   /* 引擎量列高的那一下：原站按鈕的 transition 先停（轉向時量到動畫中的大小會藏錯） */
     .sb-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-    .sb-label { font-weight: bold; color: #6d4c41; }
-    .shared-bar button { padding: 5px 10px; font-size: 13px; }
+    .sb-label { font-weight: bold; color: var(--g-dim); }
+    .shared-bar button, .shared-bar input[type=number], .shared-bar select { min-height: 44px; font-size: 14px; }
+    .shared-bar button { min-width: 44px; padding: 5px 10px; }
     .shared-bar input[type=number] { width: 72px; padding: 5px 6px; }
     .shared-bar select { padding: 5px 6px; }
+    .prog-bar { margin-left: 4px; font-variant-numeric: tabular-nums; }
     .lamps { display: inline-flex; gap: 4px; }
-    .lamp { width: 12px; height: 12px; border-radius: 50%; background: #efebe9; border: 1px solid #d7ccc8; }
-    .lamp.on { background: #66bb6a; border-color: #43a047; }
-    .lamp.on.accent { background: #ff7043; border-color: #e64a19; }
-    .seg { display: inline-flex; border: 1px solid #d7ccc8; border-radius: 999px; overflow: hidden; }
-    .seg button { background: #fff; color: #6d4c41; border-radius: 0; }
-    .seg button:hover { background: #efebe9; }
-    .seg button.active { background: #6d4c41; color: #fff; }
-    .engine-alert { max-width: 1100px; margin: 0 auto 10px; background: #ffebee; color: #b71c1c; border: 1px solid #f0c6c6; border-radius: 8px; padding: 8px 12px; font-size: 13px; white-space: pre-line; }
-    .tab-panel[hidden] { display: none; }
-    .course-panel { max-width: 1100px; margin: 0 auto; color: #3e2723; text-wrap: pretty; }   /* 段落最後一行不要只剩一兩個字（不支援的瀏覽器照舊換行） */
-    .course-panel .pre, .course-panel li { white-space: pre-line; }
-    .st-head { text-align: center; margin-bottom: 10px; }
+    .lamp { width: 12px; height: 12px; border-radius: 50%; background: var(--g-card2); border: 1px solid var(--g-line); }
+    .lamp.on { background: var(--g-ok); border-color: var(--g-ok); }
+    .lamp.on.accent { background: var(--g-hi); border-color: var(--g-hi); }
+    .seg { display: inline-flex; border: 1px solid var(--g-line); border-radius: 999px; overflow: hidden; }
+    .seg button { background: var(--g-card); color: var(--g-fg); border-radius: 0; }
+    .seg button:hover { background: var(--g-card2); }
+    .seg button.active { background: var(--g-acc); color: var(--g-acc-fg); }
+    .seg button:focus-visible { outline-offset: -3px; }
+
+    /* ---------- 課程首頁、階段頁 ---------- */
+    .course-panel, #v-course { max-width: 860px; margin: 0 auto; color: var(--g-fg); text-wrap: pretty; }   /* 段落最後一行不要只剩一兩個字（不支援的瀏覽器照舊換行） */
+    .course-panel a, #v-course a { color: var(--g-hi); }
+    .pre, .course-panel li, .ex li, .ex-pass { white-space: pre-line; }
+    .st-head { position: relative; text-align: center; margin-bottom: 14px; }
     .st-head h2 { margin: 0 0 4px; }
-    .st-meta { color: #8d6e63; font-size: 13px; }
-    .legend { display: flex; gap: 14px; justify-content: center; font-size: 12px; color: #6d4c41; margin: 6px 0 12px; flex-wrap: wrap; }
-    .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: -2px; margin-right: 4px; border: 1px solid #bcaaa4; }
-    .box { background: #fff; border-radius: 10px; padding: 12px 16px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-    .box > h3 { margin: 0 0 8px; color: #5d4037; font-size: 16px; }
-    .box p { margin: 6px 0; line-height: 1.6; }
-    .box ul, .box ol { margin: 6px 0; padding-left: 22px; line-height: 1.6; }
-    .course-panel a { color: #6d4c41; }
-    .box ul.refs { display: flex; flex-wrap: wrap; gap: 2px 18px; list-style: none; padding-left: 0; }   /* tab4 有 28 條時間碼，直排太長 */
-    .refs-more summary { cursor: pointer; color: #6d4c41; font-size: 13px; }
-    .concept { border-top: 1px solid #efebe9; padding-top: 8px; margin-top: 8px; }
-    .concept h4, .ex h4, .quiz h4 { margin: 0 0 4px; color: #5d4037; font-size: 15px; }
-    .week-head { margin: 18px 0 8px; color: #5d4037; font-size: 16px; }
-    .week-head span { font-weight: normal; color: #8d6e63; font-size: 14px; }
-    .ex { background: #fff; border-radius: 10px; padding: 12px 16px; margin-bottom: 10px; border-left: 4px solid #d7ccc8; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
-    .ex.done { border-left-color: #66bb6a; }
+    .st-meta { color: var(--g-dim); font-size: 14px; }
+    .st-head .st-back { display: flex; align-items: center; width: max-content; min-height: 44px; padding-right: 16px; text-decoration: none; }
+    .st-head .cs-nums { justify-content: center; margin: 8px 0; }
+    .week-head { margin: 20px 0 8px; color: var(--g-fg); font-size: 16px; line-height: 1.5; }
+    .week-head span { font-weight: normal; color: var(--g-dim); font-size: 14px; }
+
+    .cs-list, .ex-list { display: grid; gap: 8px; }
+    .cs-row, .ex-row { display: block; background: var(--g-card); border: 1px solid var(--g-line); border-radius: 10px; padding: 10px 14px; text-decoration: none; }
+    .course-panel .ex-row, #v-course .cs-row { color: var(--g-fg); }
+    .cs-row:hover, .ex-row:hover { background: var(--g-card2); border-color: var(--g-acc); }
+    .cs-row.rec { border-color: var(--g-hi); box-shadow: inset 3px 0 0 var(--g-hi); }
+    .cs-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+    .cs-name b { font-size: 17px; }
+    .cs-nums { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 26px; margin: 2px 0 6px; font-size: 14px; color: var(--g-dim); font-variant-numeric: tabular-nums; }
+    .cs-nums b { color: var(--g-fg); }
+    .cs-tag { padding: 1px 10px; border: 1px solid currentColor; border-radius: 999px; font-size: 13px; color: var(--g-hi); }
+    .cs-tag.ok { color: var(--g-ok); }
+    .cs-tag.warn { color: var(--g-bad); }
+    .cs-bar { display: block; height: 6px; background: var(--g-line); border-radius: 3px; overflow: hidden; }
+    .cs-bar i { display: block; height: 100%; background: var(--g-ok); }
+    .ex-row { border-left: 4px solid var(--g-line); }
+    .ex-row.done { border-left-color: var(--g-ok); }
+    .ex-rt { display: block; font-size: 16px; line-height: 1.45; }
+    .ex-rm { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 3px; font-size: 13px; line-height: 1.6; color: var(--g-dim); font-variant-numeric: tabular-nums; }
+    .ex-row.done .ex-st { color: var(--g-ok); font-weight: bold; }
+
+    .box { background: var(--g-card); border: 1px solid var(--g-line); border-radius: 10px; padding: 12px 16px; margin: 20px 0 12px; }
+    .box > h3 { margin: 0 0 8px; color: var(--g-fg); font-size: 16px; }
+    .box h4 { margin: 14px 0 4px; }
+    .box p { margin: 6px 0; line-height: 1.7; }
+    .box ul, .box ol { margin: 6px 0; padding-left: 22px; line-height: 1.7; }
+    .cs-more { margin: 12px 0 0; padding: 0 16px; }
+    .st-head ~ .box + .cs-more, .ex-list + .cs-more, .cs-list + .cs-more { margin-top: 20px; }
+    .cs-more[open] { padding-bottom: 12px; }
+    .cs-more > summary { min-height: 48px; line-height: 48px; cursor: pointer; font-weight: bold; }
+    .box ul.refs { display: flex; flex-wrap: wrap; gap: 0 18px; list-style: none; padding-left: 0; }
+    .refs a { display: inline-flex; align-items: center; min-height: 44px; }
+    .daily-blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 1.7; }
+    .daily-block { background: var(--g-card2); border-radius: 6px; padding: 8px 12px; }
+    .legend { display: flex; gap: 14px; font-size: 13px; color: var(--g-dim); margin: 0 0 12px; flex-wrap: wrap; }
+    .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: -2px; margin-right: 4px; border: 1px solid var(--g-line); }
+    .concept { border-top: 1px solid var(--g-line); padding-top: 8px; margin-top: 12px; }
+    .concept h4, .ex h4, .quiz h4 { margin: 0 0 4px; color: var(--g-fg); font-size: 15px; }
+
+    /* ---------- 題卡 ---------- */
+    .ex { background: var(--g-card); border: 1px solid var(--g-line); border-left: 4px solid var(--g-line); border-radius: 10px; padding: 12px 16px; margin-bottom: 10px; }
+    .ex.done { border-left-color: var(--g-ok); }
+    .ex a, .quiz a { color: var(--g-hi); }
     .ex-head { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
-    .ex-meta { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; font-size: 13px; color: #6d4c41; margin: 6px 0; }
-    .ex-meta button, .dg-head button, .quiz button { padding: 4px 10px; font-size: 13px; }
-    .ex-meta input[type=number] { width: 70px; padding: 4px 6px; }
-    .ex-done { font-size: 13px; color: #6d4c41; display: inline-flex; gap: 4px; align-items: center; cursor: pointer; white-space: nowrap; }
-    .course-panel input[type=checkbox] { width: 18px; height: 18px; padding: 0; margin: 0; accent-color: #66bb6a; }
+    .ex-meta { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; font-size: 14px; color: var(--g-fg); margin: 6px 0; }
+    .ex-meta button, .dg-head button, .quiz button { min-height: 44px; padding: 4px 14px; font-size: 14px; }
+    .ex-meta input[type=number] { width: 76px; min-height: 44px; padding: 4px 6px; }
+    .ex-meta a { display: inline-flex; align-items: center; min-height: 44px; }
+    .ex-done { min-height: 44px; color: var(--g-fg); display: inline-flex; gap: 6px; align-items: center; cursor: pointer; white-space: nowrap; }
+    .ex-done input[type=checkbox] { width: 20px; height: 20px; padding: 0; margin: 0; accent-color: var(--g-ok); }
+    .ex-steps > summary { min-height: 44px; line-height: 44px; cursor: pointer; }
+
+    /* ---------- 指板圖 ---------- */
     .dg-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0; }
-    .dg { background: #faf8f5; border: 1px solid #ece5e0; border-radius: 8px; padding: 6px 8px; max-width: 100%; }
-    .dg-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 13px; color: #5d4037; margin-bottom: 4px; }
+    .dg { background: var(--g-card2); border: 1px solid var(--g-line); border-radius: 8px; padding: 6px 8px; max-width: 100%; }
+    .dg-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 14px; color: var(--g-fg); margin-bottom: 4px; }
     .dg-head button { white-space: nowrap; flex-shrink: 0; }   /* 「▶ 播放」不准擠成兩行，長標題自己換行 */
     .dg-scroll { overflow-x: auto; }
     .dg-scroll svg { display: block; }
-    .dg-err { color: #b71c1c; font-size: 13px; }
-    .dg g.hit circle, .dg g.hit polygon { stroke: #fff59d; stroke-width: 4; }
-    .dg-legend { font-size: 12px; color: #5d4037; margin-top: 4px; }
+    .dg-err { color: var(--g-bad); font-size: 13px; }
+    .dg g.hit circle, .dg g.hit polygon { stroke: var(--g-bd-in) !important; stroke-width: 6; }   /* 播到的音：外圈變粗變亮（點的顏色寫在 style 裡，要 !important） */
+    .dg-legend { font-size: 13px; color: var(--g-fg); margin-top: 4px; }
     .dg-accent { margin-right: 4px; vertical-align: -1px; }
-    .prog-bar { margin-left: 4px; font-variant-numeric: tabular-nums; }
-    .quiz-pass { font-weight: bold; color: #5d4037; }
-    .quiz { border-top: 1px solid #efebe9; padding-top: 8px; margin-top: 8px; }
-    .quiz-hint { margin: 6px 0 0; }
+
+    /* ---------- 測驗 ---------- */
+    .quiz { background: var(--g-card); border: 1px solid var(--g-line); border-radius: 10px; padding: 12px 16px; }
+    .quiz-pass { font-weight: bold; }
+    .quiz-hint { margin: 6px 0 0; line-height: 1.6; }
     .quiz-body { margin-top: 8px; }
-    .quiz-q { font-size: 15px; color: #3e2723; margin: 6px 0; }
+    .quiz-q { font-size: 16px; color: var(--g-fg); margin: 6px 0; line-height: 1.5; }
     .quiz-opts { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
-    .quiz-opts button { background: #fff; color: #5d4037; border: 1px solid #d7ccc8; padding: 7px 14px; }
-    .quiz-opts button:hover { background: #efebe9; }
-    .quiz-opts button.right { background: #66bb6a; color: #fff; border-color: #43a047; }
-    .quiz-opts button.wrong { background: #e53935; color: #fff; border-color: #c62828; }
-    .quiz-fb { font-size: 14px; margin: 6px 0; min-height: 20px; }
-    .quiz-fb.ok { color: #2e7d32; }
-    .quiz-fb.ng { color: #c62828; }
-    .quiz-fb.slow { color: #9a5b00; }   /* 答對但超過秒數：琥珀色（白底對比 5.4:1），不跟算分的綠字一樣 */
-    .quiz-res { font-size: 14px; color: #5d4037; margin: 0 0 6px; }
-    .quiz-res.ok { color: #2e7d32; font-weight: bold; }
+    .quiz .quiz-opts button { background: var(--g-card); color: var(--g-fg); border: 1px solid var(--g-line); padding: 7px 14px; font-size: 15px; }
+    .quiz .quiz-opts button:hover { background: var(--g-card2); }
+    .quiz .quiz-opts button.right { background: var(--g-ok); color: var(--g-card); border-color: var(--g-ok); }
+    .quiz .quiz-opts button.wrong { background: var(--g-bad); color: var(--g-card); border-color: var(--g-bad); }
+    .qz-cell { fill: var(--g-bd-in); fill-opacity: 0.18; cursor: pointer; }
+    .qz-cell:hover { fill-opacity: 0.35; }
+    .qz-cell:focus-visible { outline: none; stroke: var(--g-bd-in); stroke-width: 3; }
+    .quiz-fb { font-size: 15px; margin: 6px 0; min-height: 22px; }
+    .quiz-fb.ok { color: var(--g-ok); }
+    .quiz-fb.ng { color: var(--g-bad); }
+    .quiz-fb.slow { color: var(--g-hi); }   /* 答對但超過秒數：不跟算分的綠字一樣 */
+    .quiz-res { font-size: 15px; color: var(--g-fg); margin: 0 0 6px; }
+    .quiz-res.ok { color: var(--g-ok); font-weight: bold; }
     .quiz-note { margin: 0 0 6px; }
-    .muted { color: #8d6e63; font-size: 13px; }
+
     @media (max-width: 760px) {
-      .course-map { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      /* 手機：共用列照樣吸頂（練題卡時要按得到節拍器），但壓成精簡兩列：拿掉「節拍器／標籤／BPM」字樣與伴奏名稱 */
-      .shared-bar { padding: 4px 6px; gap: 4px 10px; margin-bottom: 8px; font-size: 12px; }
-      /* 伴奏中多了「第 N／M 小節」：手機藏掉「現在」兩字（head.html 裡的裸文字，用字級 0 藏、子元素字級照舊），360 寬播 12 小節藍調仍壓在兩列 */
+      /* 手機：節拍器列壓成精簡兩列：拿掉「節拍器／標籤／BPM」字樣與伴奏名稱 */
+      .shared-bar { padding: 4px 6px; gap: 4px 10px; margin-bottom: 8px; }
+      /* 伴奏中多了「第 N／M 小節」：手機藏掉「現在」兩字（head.html 裡的裸文字，用字級 0 藏、子元素字級照舊） */
       #progBox > span { font-size: 0; }
-      #progBox > span > * { font-size: 12px; }
+      #progBox > span > * { font-size: 13px; }
       .shared-bar .sb-label, .shared-bar .sb-unit, .shared-bar .sb-pname { display: none; }
       .shared-bar .sb-group { gap: 4px; }
-      .shared-bar button { padding: 4px 8px; font-size: 12px; }
-      .shared-bar input[type=number] { width: 52px; padding: 3px 4px; }
+      .shared-bar button { padding: 4px 6px; }
+      .shared-bar input[type=number] { width: 50px; padding: 3px 4px; }
       .shared-bar select { padding: 3px 2px; }
-      .lamp { width: 10px; height: 10px; }
-      .box, .ex { padding: 10px 12px; }
-    }
-    @media (max-width: 480px) {
-      .course-map { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .tabbar { gap: 4px; }
-      .tabbar button { padding: 7px 6px; }   /* v13：進階 5 個分頁，360 寬也排成一排（v12 是 9px） */   /* 360–390 寬三欄放不下「3 大調＋自然小調」，「調」會一個字掉到第二行 */
-    }
-    @media (max-width: 359px) {
-      /* 320 寬：節拍器一列、伴奏＋標籤一列，播放中也壓在兩列（360 以上不動）：按鈕左右內距、輸入框、燈距、列內間距再縮 */
-      .shared-bar { padding: 4px; gap: 4px 6px; }
-      .shared-bar button { padding: 4px 4px; }
-      .shared-bar input[type=number] { width: 46px; }
       .lamps { gap: 3px; }
+      .lamp { width: 10px; height: 10px; }
+      .box, .ex, .quiz { padding: 10px 12px; }
+      .cs-more { padding: 0 12px; }
     }
+    @media (max-width: 379.98px) { .lamps { display: none; } }   /* 窄手機：節拍器留在一列 */
     @media (min-width: 761px) {
       /* 平板／桌機：節拍器＋標籤在第一列，伴奏（12 小節藍調名稱很長）放不下就整塊換到第二列，播放中最多兩列 */
       #progBox { order: 1; }
       .shared-bar.sb-fit1 #progBox > span { font-size: 0; }   /* 「現在」兩字（裸文字）：同手機的藏法 */
-      .shared-bar.sb-fit1 #progBox > span > * { font-size: 13px; }
-      .shared-bar.sb-fit1 { column-gap: 8px; }   /* 768 寬播放中差 18px 放不下標籤切換：只在播放中縮間距 */
+      .shared-bar.sb-fit1 #progBox > span > * { font-size: 14px; }
+      .shared-bar.sb-fit1 { column-gap: 8px; }
       .shared-bar.sb-fit1 .sb-group { gap: 4px; }
     }
-    /* v8 去 Capo 移調（tab1 底部）：只用站上原本的棕色系；頁面沒有暗色版，這塊固定亮色、表單元件不跟系統變暗 */
-    .capo-tool { color-scheme: light; max-width: 1100px; margin: 20px auto 0; background: #fff; color: #3e2723; border-radius: 10px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-    .capo-tool h3 { margin: 0 0 10px; color: #5d4037; font-size: 16px; }
-    .capo-tool textarea { width: 100%; min-height: 160px; padding: 10px; border: 1px solid #d7ccc8; border-radius: 6px; background: #faf8f5; color: #3e2723;
-      font: 14px/1.5 Consolas, Menlo, 'Courier New', monospace; resize: vertical; }
-    .capo-tool textarea:focus { outline: none; border-color: #8d6e63; background: #fff; }
+
+    /* v8 去 Capo 移調（首頁 #tool/8；和弦地圖頁也借用和弦圖樣式）：顏色跟 theme.css 走，和弦名固定用藍色系 */
+    :root { --cp-ch: #1e5aa8; }
+    :root[data-theme="dark"] { --cp-ch: #8ab8ff; }
+    .capo-tool { max-width: 1100px; margin: 0 auto; background: var(--g-card); color: var(--g-fg); border-radius: 10px; padding: 16px; box-shadow: var(--g-shadow); }
+    .capo-tool h3 { margin: 0 0 10px; color: var(--g-fg); font-size: 18px; }
+    .capo-tool textarea { width: 100%; min-height: 160px; padding: 10px; border: 1px solid var(--g-line); border-radius: 6px; background: var(--g-card2); color: var(--g-fg);
+      font: 16px/1.5 Consolas, Menlo, 'Courier New', monospace; resize: vertical; }
+    .capo-tool textarea::placeholder { color: var(--g-dim); opacity: 1; }
     .cp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
-    .cp-row button { background: #fff; color: #6d4c41; border: 1px solid #d7ccc8; }
-    .cp-row button:hover { background: #6d4c41; color: #fff; border-color: #6d4c41; }
-    .cp-row .cp-go { background: #8d6e63; color: #fff; border-color: #8d6e63; }
-    .cp-row .cp-go:hover { background: #6d4c41; }
-    .cp-capo { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: #5d4037; }
-    .cp-capo input { width: 64px; }
-    .cp-status { font-size: 13px; color: #8d6e63; }
+    .cp-row button, .cp-capo input { min-height: 44px; font-size: 16px; }
+    .cp-row button { background: var(--g-card2); color: var(--g-fg); border: 1px solid var(--g-line); }
+    .cp-row button:hover { background: var(--g-card); border-color: var(--g-hi); }
+    .cp-row .cp-go { min-width: 96px; background: var(--g-acc); color: var(--g-acc-fg); border-color: var(--g-acc); font-weight: bold; }
+    .cp-row .cp-go:hover { background: color-mix(in srgb, var(--g-acc) 85%, var(--g-fg)); }
+    .cp-capo { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; color: var(--g-fg); }
+    .cp-capo input { width: 72px; background: var(--g-card2); color: var(--g-fg); border-color: var(--g-line); }
+    .cp-status { font-size: 14px; color: var(--g-dim); }
     .cp-out { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
-    .cp-sheet { flex: 1 1 420px; min-width: 0; max-width: 100%; overflow-x: auto; background: #faf8f5; border: 1px solid #ece5e0; border-radius: 8px; padding: 10px 12px;
-      font: 15px/1.45 Consolas, Menlo, 'Courier New', monospace; color: #3e2723; }
+    .cp-sheet { flex: 1 1 420px; min-width: 0; max-width: 100%; overflow-x: auto; background: var(--g-card2); border: 1px solid var(--g-line); border-radius: 8px; padding: 10px 12px;
+      font: 15px/1.45 Consolas, Menlo, 'Courier New', monospace; color: var(--g-fg); }
     .cp-ln { white-space: pre; min-height: 1.45em; }
     .cp-w { display: inline-block; width: 2ch; text-align: center; }   /* 中日文一字佔 2 欄，跟和弦行的欄位對齊 */
-    .cp-ch { color: #1e5aa8; font-weight: bold; }
+    .cp-ch { color: var(--cp-ch); font-weight: bold; }
     .cp-bad { background: #fff176; color: #3e2723; outline: 1px solid #f9a825; }
     .cp-grid { flex: 0 1 330px; display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; }
-    .cp-dg { display: block; background: #fff; }
-    .cp-dg-name { font: bold 13px 'Segoe UI', sans-serif; fill: #3e2723; }
-    .cp-dg-ln { stroke: #5d4037; }
-    .cp-dg-fr { font: 10px 'Segoe UI', sans-serif; fill: #6d4c41; }
-    .cp-dg-mk { font: 11px 'Segoe UI', sans-serif; fill: #5d4037; }
-    .cp-dg-open { fill: none; stroke: #5d4037; stroke-width: 1.3; }
+    .cp-dg { display: block; background: var(--g-card); }
+    .cp-dg-name { font: bold 13px 'Segoe UI', sans-serif; fill: var(--g-fg); }
+    .cp-dg-ln { stroke: var(--g-dim); }
+    .cp-dg-fr { font: 10px 'Segoe UI', sans-serif; fill: var(--g-dim); }
+    .cp-dg-mk { font: 11px 'Segoe UI', sans-serif; fill: var(--g-fg); }
+    .cp-dg-open { fill: none; stroke: var(--g-fg); stroke-width: 1.3; }
     .cp-dg-fg { font: bold 9px 'Segoe UI', sans-serif; fill: #fff; stroke: #3e2723; stroke-width: 2px; paint-order: stroke; }
     @media (max-width: 600px) {
       .capo-tool { padding: 12px; }
       .cp-sheet { flex-basis: 100%; font-size: 13px; }
-      .cp-grid { flex-basis: 100%; }
+      .cp-row { display: grid; grid-template-columns: 1fr 1fr; }
+      .cp-capo input { flex: 1; min-width: 0; }
+      .cp-status { grid-column: 1 / -1; }
+      .cp-grid { flex-basis: 100%; justify-content: center; }
     }
-    /* v10 聽音扒譜（第 9 分頁）：入口卡，工具本體在獨立頁 */
-    .ls-entry { display: flex; flex-direction: column; gap: 8px; max-width: 560px; margin: 24px auto 0; padding: 20px; border-radius: 12px;
-      background: #0b1322; color: #e8edf6; text-decoration: none; box-shadow: 0 2px 10px rgba(0,0,0,0.25); }
-    .ls-entry b { font-size: 22px; color: #f5a623; }
-    .ls-entry span { font-size: 15px; line-height: 1.5; color: #a9b6cc; }
-    .ls-entry .ls-entry-go { align-self: flex-end; font-weight: bold; color: #ffcf70; }
-    .ls-entry:hover, .ls-entry:focus-visible { outline: 2px solid #f5a623; }
-    /* v13 樂句練習（tab-11）：左邊選句、右邊譜＋控制＋指板；≤760px 改上下排 */
-    .ph-lab { max-width: 1100px; margin: 0 auto; color: #3e2723; }
-    .ph { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 12px; align-items: start; }
-    .ph-list { background: #fff; border: 1px solid #ece5e0; border-radius: 10px; padding: 8px; display: grid; gap: 8px; }
-    .ph-cat > b { display: block; font-size: 13px; color: #6d4c41; margin: 0 0 4px; }
-    .ph-items { display: grid; gap: 4px; }
-    .ph-item { display: flex; gap: 6px; align-items: center; text-align: left; background: #faf8f5; color: #5d4037; border: 1px solid #ece5e0; border-radius: 8px; padding: 5px 8px; font-size: 13px; line-height: 1.3; }
-    .ph-item:hover { background: #efebe9; }
-    .ph-item[aria-current="true"] { background: #6d4c41; color: #fff; border-color: #6d4c41; }
-    .ph-lv { flex: none; font-size: 11px; border: 1px solid currentColor; border-radius: 999px; padding: 0 5px; opacity: 0.8; }
-    .ph-main { min-width: 0; background: #fff; border: 1px solid #ece5e0; border-radius: 10px; padding: 10px 12px; }
-    .ph-head h3 { margin: 0 0 2px; font-size: 17px; color: #4e342e; }
-    .ph-meta { font-size: 12px; color: #8d6e63; }
-    .ph-tip { margin: 4px 0 6px; font-size: 13px; }
-    .ph-ctrl, .ph-acc { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 13px; margin: 4px 0; }
-    .ph-acc { background: #faf8f5; border-radius: 8px; padding: 4px 8px; }
-    .ph-f { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-    .ph-f input[type=number] { width: 58px; padding: 3px 4px; }
-    .ph-play { padding: 6px 14px; }
-    .ph-vol { display: inline-flex; align-items: center; gap: 4px; }
-    .ph-vol button { padding: 2px 6px; background: transparent; color: inherit; border: 1px solid #d7ccc8; }
-    .ph-vol input[type=range] { width: 90px; }
-    .ph-volv { font-size: 12px; color: #8d6e63; min-width: 3em; }
-    .ph-status { font-size: 13px; font-weight: bold; color: #4e342e; min-height: 1.4em; margin: 2px 0 4px; }
-    .ph-tab { overflow-x: auto; border: 1px solid #ece5e0; border-radius: 8px; background: #fffdf9; padding: 4px 0; -webkit-overflow-scrolling: touch; }
-    .ph-grid { display: flex; width: max-content; font-family: Consolas, 'Courier New', monospace; font-size: 12px; }
-    .ph-col { display: flex; flex-direction: column; flex: none; }
-    .ph-c { height: 17px; line-height: 17px; text-align: center; white-space: pre; color: #8d6e63; }
-    .ph-str { background: linear-gradient(#bcaaa4, #bcaaa4) 0 50% / 100% 1px no-repeat; color: #3e2723; }
-    .ph-str.on { background: #fffdf9; font-weight: bold; padding: 0 1px; }
-    .ph-col.ph-side { position: sticky; left: 0; z-index: 1; background: #fffdf9; width: 22px; }
-    .ph-col.ph-side .ph-c { background: #fffdf9; color: #8d6e63; }
-    .ph-barline { width: 2px; background: #8d6e63; }
-    .ph-barline .ph-c { background: none; }
-    .ph-fg { color: #6d4c41; }
-    .ph-pk { color: #1e5aa8; font-weight: bold; }
+    /* v15 樂句（tab-11）：清單一層、單句練習頁一層；顏色一律用 theme.css 的 --g-* */
+    .ph-lab { max-width: 1100px; margin: 0 auto; color: var(--g-fg); }
+    .ph-lab small { font-size: 12px; color: var(--g-dim); }
+    /* ---- 清單 ---- */
+    .ph-list { display: grid; gap: 14px; }
+    .ph-list h2 { margin: 0; font-size: 20px; text-align: left; }
+    .ph-cat h3 { margin: 0 0 6px; font-size: 15px; color: var(--g-hi); }
+    .ph-item { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 12px; margin-bottom: 6px; background: var(--g-card); color: var(--g-fg); border: 1px solid var(--g-line); border-radius: 10px; text-decoration: none; }
+    .ph-item:hover { border-color: var(--g-acc); }
+    .ph-lv { flex: none; width: 24px; line-height: 22px; text-align: center; font-size: 13px; color: var(--g-dim); border: 1px solid var(--g-line); border-radius: 50%; }
+    .ph-t { flex: 1; min-width: 0; display: grid; gap: 2px; }
+    .ph-t b { font-size: 15px; }
+    .ph-ok { flex: none; font-size: 20px; font-weight: bold; color: var(--g-ok); }
+    /* ---- 單句 ---- */
+    .ph-one { padding-bottom: 64px; }   /* 讓出底部固定列 */
+    .ph-head { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+    .ph-back { flex: none; line-height: 44px; padding-right: 4px; color: var(--g-hi); text-decoration: none; font-size: 15px; }
+    .ph-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 17px; line-height: 1.25; text-align: left; }
+    .ph-tempo { flex: none; font-weight: bold; font-variant-numeric: tabular-nums; }
+    .ph-meta { font-size: 13px; line-height: 18px; color: var(--g-dim); margin-bottom: 6px; }
+    .ph-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .ph-tab, .ph-card { background: var(--g-card); border: 1px solid var(--g-line); border-radius: 10px; }
+    .ph-tab { --k: 1; --row: 17px; position: relative; overflow-x: auto; padding: 4px 0; scrollbar-width: none; }
+    .ph-tab::-webkit-scrollbar { display: none; }
+    .ph-grid { display: flex; width: max-content; margin: 0 auto; font-family: Consolas, 'Courier New', monospace; font-size: 13px; }
+    .ph-col { display: flex; flex-direction: column; flex: none; width: calc(var(--w) * var(--k) * 1px); }
+    .ph-c { height: var(--row); line-height: var(--row); text-align: center; white-space: pre; color: var(--g-dim); }
+    .ph-str { background: linear-gradient(var(--g-dim), var(--g-dim)) 0 50% / 100% 1px no-repeat; color: var(--g-fg); }
+    .ph-str.on { background: var(--g-card); font-weight: bold; }
+    .ph-col.ph-side { position: sticky; left: 0; z-index: 1; width: 22px; }
+    .ph-col.ph-side .ph-c { background: var(--g-card); color: var(--g-dim); }
+    .ph-col.ph-barline { width: 2px; }
+    .ph-barline .ph-c { background: var(--g-dim); }
+    .ph-pk { color: var(--g-hi); font-weight: bold; }
     .ph-d { font-size: 10px; }
-    .ph-col.now { background: #ffe0b2; border-radius: 4px; }
-    .ph-col.now .ph-str.on { background: #ff7043; color: #fff; border-radius: 3px; }
-    .ph-legend { font-size: 11px; color: #8d6e63; margin: 3px 0; }
-    .ph-now { font-size: 13px; min-height: 1.4em; color: #4e342e; }
+    .ph-col.now { background: color-mix(in srgb, var(--g-dot-chord) 28%, transparent); border-radius: 4px; }
+    .ph-col.now .ph-c { color: var(--g-fg); }
+    .ph-col.now .ph-str.on { background: var(--g-dot-chord); color: var(--g-dot-chord-fg); border-radius: 3px; }
     .ph-board { overflow-x: auto; }
-    .ph-board svg { display: block; }
+    .ph-board svg { display: block; margin: 0 auto; }
     .ph-board .ph-ghost { opacity: 0.45; }
-    @media (max-width: 760px) {
-      .ph { grid-template-columns: minmax(0, 1fr); }
-      .ph-list { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 6px; }
-      .ph-cat { display: grid; grid-template-columns: 4.6em minmax(0, 1fr); gap: 4px; align-items: center; }
-      .ph-cat > b { margin: 0; font-size: 12px; }
-      .ph-items { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .ph-item { padding: 4px 5px; font-size: 12px; }
-      .ph-item .ph-lv { display: none; }
-      .ph-main { padding: 8px; }
+    /* 資訊卡：每格寬高固定，換值時版面不動 */
+    .ph-card { padding: 6px 12px 8px; }
+    .ph-card b { white-space: nowrap; }
+    .ph-harm { display: flex; align-items: baseline; gap: 8px; line-height: 26px; }
+    .ph-harm b { font-size: 18px; color: var(--g-hi); }
+    .ph-harm span { font-size: 13px; color: var(--g-dim); }
+    .ph-four { display: grid; grid-template-columns: 3fr 3fr 3fr 5fr; gap: 6px; padding: 4px 0; border-top: 1px solid var(--g-line); }
+    .ph-four small, .ph-four b { display: block; line-height: 16px; }
+    .ph-four b { line-height: 22px; font-size: 16px; }
+    .ph-legend { display: flex; flex-wrap: wrap; gap: 0 10px; padding: 3px 0; border-top: 1px solid var(--g-line); font-size: 12px; line-height: 18px; color: var(--g-dim); }
+    .ph-legend b { color: var(--g-hi); margin-right: 3px; }
+    .ph-beat { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--g-line); padding-top: 3px; line-height: 24px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .ph-beat b { min-width: 2.4em; text-align: right; font-size: 17px; color: var(--g-hi); }
+    .ph-lamps { display: inline-flex; gap: 6px; }
+    .ph-lamps i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--g-dim); }
+    .ph-lamps i.on { background: var(--g-dot-chord); border-color: var(--g-dot-chord); box-shadow: 0 0 0 2px var(--g-dot-chord); }
+    .ph-prog { height: 5px; margin: 4px 0; border-radius: 3px; background: var(--g-line); overflow: hidden; }
+    .ph-prog i { display: block; height: 100%; background: var(--g-acc); transform: scaleX(0); transform-origin: 0 50%; }
+    .ph-status { font-size: 12px; line-height: 18px; min-height: 18px; color: var(--g-dim); }
+    .ph-tip { margin: 10px 0; font-size: 14px; line-height: 1.6; }
+    .ph-more { border-top: 1px solid var(--g-line); font-size: 14px; }
+    .ph-more summary { cursor: pointer; line-height: 44px; color: var(--g-hi); }
+    .ph-more p { margin: 0 0 6px; font-size: 13px; }
+    .ph-row { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; }
+    .ph-f { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; white-space: nowrap; }
+    .ph-f input[type=number] { width: 64px; height: 40px; padding: 4px 6px; font-size: 16px; }
+    .ph-f input[type=checkbox] { width: 20px; height: 20px; margin: 0; accent-color: var(--g-acc); }
+    .ph-f input[type=range] { width: 130px; padding: 0; accent-color: var(--g-acc); }
+    .ph-f button { height: 44px; }
+    .ph-f button, .ph-bar button { background: var(--g-card2); color: var(--g-fg); border: 1px solid var(--g-line); }
+    .ph-f button[aria-pressed="true"] { background: var(--g-acc); color: var(--g-acc-fg); }
+    .ph-volv { min-width: 3.4em; color: var(--g-dim); }
+    /* 底部固定列：貼在手機導覽列上面 */
+    .ph-bar { position: fixed; z-index: 40; left: 0; right: 0; bottom: var(--g-nav-h); display: flex; justify-content: center; gap: 5px; padding: 6px 8px; background: var(--g-card); border-top: 1px solid var(--g-line); }
+    .ph-bar button { flex: none; height: 48px; min-width: 44px; padding: 0 6px; font-size: 14px; line-height: 1.25; font-weight: bold; }
+    .ph-bar .ph-play { min-width: 74px; }
+    .ph-bar .ph-play, .ph-bar .ph-done { background: var(--g-acc); color: var(--g-acc-fg); border-color: var(--g-acc); }
+    .ph-bar .ph-done { flex: 0 1 180px; min-width: 52px; }
+    .ph-done span { display: inline-block; }
+    .ph-bar :disabled { opacity: 0.55; cursor: default; }
+    .ph-bpm { flex: none; width: 52px; display: grid; justify-items: center; font-size: 11px; line-height: 14px; color: var(--g-dim); }
+    .ph-bpm input { width: 100%; height: 34px; padding: 0; text-align: center; font-size: 16px; font-weight: bold; appearance: textfield; -moz-appearance: textfield; }
+    .ph-bpm input::-webkit-inner-spin-button { display: none; }
+    .ph-loop { flex: none; position: relative; cursor: pointer; }
+    .ph-loop input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+    .ph-loop span { display: grid; align-content: center; height: 48px; width: 46px; text-align: center; font-size: 13px; line-height: 17px; border: 1px solid var(--g-line); border-radius: 8px; color: var(--g-dim); }
+    .ph-loop span::after { content: '關'; }
+    .ph-loop input:checked + span { border-color: var(--g-acc); color: var(--g-fg); font-weight: bold; background: color-mix(in srgb, var(--g-acc) 18%, var(--g-card)); }
+    .ph-loop input:checked + span::after { content: '開'; }
+    .ph-loop input:focus-visible + span { outline: 2px solid var(--g-hi); outline-offset: 2px; }
+    @media (max-width: 760px) { .ph-one { margin-top: -8px; } }
+    @media (max-width: 355px) {   /* 320 寬：6 顆排得進一列，不切到兩側 */
+      .ph-bar { gap: 3px; padding: 6px 4px; }
+      .ph-bar button { padding: 0 3px; font-size: 13px; }
+      .ph-bar .ph-play { min-width: 58px; }
+      .ph-bpm { width: 40px; }
+      .ph-loop span { width: 44px; }
+    }
+    @media (min-width: 900px) {
+      .ph-list { grid-template-columns: 1fr 1fr; gap: 16px 24px; }
+      .ph-list h2 { grid-column: 1 / -1; }
+      .ph-tab { --k: 1.7; --row: 20px; }
+      .ph-grid { font-size: 16px; }
+      .ph-d { font-size: 12px; }
+      .ph-stage { grid-template-columns: minmax(0, 1fr) 390px; gap: 10px; }
+      .ph-tab { grid-column: 1 / -1; }
+      .ph-card { align-self: start; padding: 10px 16px; }
+      .ph-card small, .ph-legend, .ph-status { font-size: 14px; }
+      .ph-harm { line-height: 36px; }
+      .ph-harm b { font-size: 24px; }
+      .ph-four { padding: 8px 0; }
+      .ph-four small { line-height: 20px; }
+      .ph-four b { font-size: 20px; line-height: 30px; }
+      .ph-legend { padding: 8px 0; line-height: 22px; }
+      .ph-beat { font-size: 15px; line-height: 36px; }
+      .ph-beat b { font-size: 22px; }
+    }
+
+    /* ==================== v15 工具首頁（#v-tools） ==================== */
+    .tl-home { max-width: 860px; margin: 0 auto; }
+    .tl-home h2 { margin: 4px 0 12px; text-align: left; font-size: 20px; color: var(--g-fg); }
+    .tl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+    .tl-card { display: block; min-height: 88px; padding: 16px; border: 1px solid var(--g-line); border-radius: 12px; background: var(--g-card); color: var(--g-fg); box-shadow: var(--g-shadow); text-decoration: none; }
+    .tl-card:hover { border-color: var(--g-hi); }
+    .tl-card b { display: block; font-size: 18px; color: var(--g-hi); }
+    .tl-card span { display: block; margin-top: 6px; font-size: 15px; line-height: 1.5; color: var(--g-dim); }
+
+    /* ==================== v15 指法庫（#tab-1）：蓋掉原站寫死的顏色和版面 ==================== */
+    #tab-1 > h2 { display: block; max-width: 1440px; margin: 0 auto 8px; text-align: left; font-size: 20px; color: var(--g-fg); }
+    #tab-1 button, #tab-1 select, #tab-1 input { min-height: 44px; font-size: 15px; }
+    #tab-1 select, #tab-1 input, #tab-1 textarea { background: var(--g-card2); color: var(--g-fg); border: 1px solid var(--g-line); font-size: 16px; }   /* 16px：iPhone 點進去才不會自動放大 */
+    #tab-1 ::placeholder { color: var(--g-dim); opacity: 1; }
+    #tab-1 .toolbar, #tab-1 .saved-panel, #tab-1 .right-panel, #tab-1 .tl-below { background: var(--g-card); color: var(--g-fg); box-shadow: var(--g-shadow); }
+    #tab-1 .toolbar .divider { background: var(--g-line); }
+    #tab-1 .tl-sub, #tab-1 .sound-controls button, #tab-1 .storage-controls button { border: 1px solid var(--g-line); border-radius: 8px; background: var(--g-card2); color: var(--g-fg); }
+    #tab-1 .tl-sub:hover, #tab-1 .sound-controls button:hover, #tab-1 .storage-controls button:hover { border-color: var(--g-hi); background: var(--g-card); }
+    #tab-1 .storage-controls button.danger { color: var(--g-bad); }
+    #tab-1 .sound-controls button { min-width: 72px; }
+    #tab-1 .stage { top: var(--g-top-h); margin-bottom: 0; background: var(--g-bg); }
+
+    /* 指板：格子、弦、弦枕、格數字 */
+    #fretboardContainer { background: var(--g-bd-bg); }
+    #fretboardContainer > div:first-child { display: none; }   /* 原站的木紋漸層 */
+    #fretsLayer > div:first-child { background: var(--g-card2) !important; border-right-color: var(--g-bd-line) !important; }
+    #fretsLayer > div:nth-child(even) { background: var(--g-bd-line) !important; opacity: 0.6; }
+    #fretsLayer > div:nth-child(odd):not(:first-child) { color: var(--g-bd-in) !important; font-size: 12px !important; }
+    #stringsLayer > div[id] { background: var(--g-bd-line) !important; }
+    #stringsLayer > div:not([id]) { color: var(--g-fg) !important; }
+    #inlaysLayer > div { background: var(--g-bd-in) !important; opacity: 0.35 !important; }
+    #clickLayer > div:focus-visible { outline: 3px solid var(--g-hi); outline-offset: -3px; }
+    #tab-1 .fretboard-scroll.tl-more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }   /* 右邊還有就淡出 */
+
+    #tab-1 .finger-bar { margin: 0; }
+    #tab-1 .finger-pill { border-color: var(--g-line); background: var(--g-card); color: var(--g-fg); padding: 4px 14px 4px 8px; }
+    #tab-1 .finger-pill.active { border-color: var(--g-hi); background: var(--g-card2); box-shadow: 0 0 0 2px var(--g-hi); }
+    #tab-1 .finger-pill .dot { width: 26px; height: 26px; font-size: 13px; color: #1b0f0b !important; }
+    #tab-1 .finger-pill[data-finger="4"] .dot, #tab-1 .finger-pill[data-finger="X"] .dot { color: #fff !important; }
+
+    #tab-1 .tl-below { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: center; padding: 12px; border-radius: 10px; }
+    #tab-1 .tl-save { display: flex; gap: 8px; }
+    #tab-1 .tl-save input { width: 200px; min-width: 0; }
+    .note-toggle-btn[data-note="C"] { --nc: #e53935; } .note-toggle-btn[data-note="D"] { --nc: #fb8c00; } .note-toggle-btn[data-note="E"] { --nc: #fdd835; } .note-toggle-btn[data-note="F"] { --nc: #43a047; }
+    .note-toggle-btn[data-note="G"] { --nc: #1e88e5; } .note-toggle-btn[data-note="A"] { --nc: #8e24aa; } .note-toggle-btn[data-note="B"] { --nc: #00897b; }   /* 同原站 NOTE_COLORS */
+    #tab-1 .note-toggle-btn { width: 44px; height: 44px; padding: 0; border: 3px solid var(--nc) !important; background: var(--g-card) !important; color: var(--g-fg) !important; }
+    #tab-1 .note-toggle-btn.active { background: var(--nc) !important; color: #000 !important; box-shadow: 0 0 0 2px var(--g-fg); }
+    #tab-1 .note-toggle-btn.active[data-note="A"] { color: #fff !important; }
+
+    #tab-1 .saved-panel h3, #tab-1 .right-panel h3 { color: var(--g-fg); }
+    #tab-1 .saved-head { border-bottom-color: var(--g-line); }
+    #savedChords > span { color: var(--g-dim) !important; }
+    #tab-1 .chord-card { padding: 4px 4px 4px 14px; background: var(--g-card2); border-color: var(--g-line); }
+    #tab-1 .chord-card:hover, #tab-1 .chord-card.active { background: var(--g-card); border-color: var(--g-hi); }
+    #tab-1 .chord-header-left { min-width: 0; flex-wrap: wrap; gap: 0 10px; }
+    #tab-1 .chord-name { min-width: 44px; padding: 0 4px 0 0; background: none; color: var(--g-fg); text-align: left; overflow-wrap: anywhere; }
+    #tab-1 .chord-time { font-size: 12px; color: var(--g-dim); }
+    #tab-1 .chord-del { flex: none; width: 44px; background: none; color: var(--g-dim); }
+    #tab-1 .chord-del:hover { background: none; color: var(--g-bad); }
+    #tab-1 .chord-memo { margin-bottom: 8px; color: var(--g-dim); border-left-color: var(--g-line); }
+    #tab-1 .right-panel .empty-state, #tab-1 .right-panel .detail-label, #tab-1 .right-panel .detail-time { color: var(--g-dim); }
+    #tab-1 .right-panel .save-btn { background: var(--g-acc); color: var(--g-acc-fg); }
+    #tab-1 .right-panel { top: calc(var(--g-top-h) + 12px); }
+    #tab-1 .left-panel { display: flex; flex-direction: column; gap: 14px; }
+
+    /* 放不下右欄：詳情接在指板下面、已存清單上面；沒選指法就不佔位 */
+    @media (max-width: 1500px) {
+      #tab-1 > h2, #tab-1 .container { max-width: 1100px; }
+      #tab-1 .container { gap: 14px; }
+      #tab-1 .left-panel { display: contents; }
+      #tab-1 .saved-panel { order: 2; }
+      #tab-1 .right-panel { order: 1; }
+      #tab-1 .right-panel:has(> #rightContent[style*="none"]) { display: none; }
+    }
+    @media (max-width: 759.98px), (max-height: 600px) { #tab-1 .stage { position: static; } }
+    @media (max-width: 759.98px) {
+      #fretboardContainer { zoom: 1.35; }   /* 一格約 59×44px，390 寬剛好看到 1–5 格＋半格 */
+      #tab-1 .controls, #tab-1 .sound-controls, #tab-1 .tl-save { width: 100%; flex-wrap: nowrap; }
+      #tab-1 .controls select, #tab-1 .tl-save input { flex: 1; width: auto; }
+      #tab-1 .sound-controls button { flex: 1; min-width: 0; }
+      #tab-1 .finger-bar { display: grid; grid-template-columns: repeat(4, 1fr); }
+      #tab-1 .finger-pill { padding: 4px 2px; gap: 4px; justify-content: center; font-size: 14px; white-space: nowrap; }
+      #tab-1 .note-toggle-row { width: 100%; justify-content: space-between; gap: 2px; }
+      #tab-1 .storage-controls { width: 100%; }
+      #tab-1 .storage-controls button { flex: 1 1 40%; }
+    }
+    /* ==================== 今天＋練習畫面（v15，B 線；顏色只用 --g-*） ==================== */
+    #v-today, #v-practice { color: var(--g-fg); --pr-h: calc(100dvh - var(--g-top-h) - var(--g-nav-h) - 32px); }
+    #v-today button, #v-practice button { min-height: 44px; transform: none; }
+    #v-today h2, #v-practice h2 { margin: 0; color: var(--g-fg); text-align: left; }
+
+    /* 今天 */
+    .td { max-width: 640px; min-height: min(var(--pr-h), 600px); margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .td-head h2 { font-size: 22px; line-height: 1.3; }
+    .td-head p { margin: 4px 0 0; color: var(--g-dim); font-size: 15px; }
+    .td-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .td > .td-list { flex: 1; }
+    .td > .td-list li { flex: 1 0 auto; display: flex; }
+    .td-item { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 14px; text-align: left; background: var(--g-card); color: var(--g-fg); border: 1px solid var(--g-line); border-radius: 10px; box-shadow: var(--g-shadow); font-weight: normal; white-space: normal; }
+    .td-item:hover { background: var(--g-card2); border-color: var(--g-acc); }
+    .td-item.now { border-color: var(--g-hi); box-shadow: inset 3px 0 0 var(--g-hi); }
+    .td-mark { flex: 0 0 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 1px solid var(--g-line); color: var(--g-dim); font-size: 14px; }
+    .td-item.now .td-mark { color: var(--g-hi); border-color: var(--g-hi); }
+    .td-item.done .td-mark { color: var(--g-card); background: var(--g-ok); border-color: var(--g-ok); font-weight: bold; }
+    .td-txt { min-width: 0; }
+    .td-slot { display: block; font-size: 14px; color: var(--g-dim); }
+    .td-ok { color: var(--g-ok); }
+    .td-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; font-size: 16px; line-height: 1.4; font-weight: bold; }
+    #v-today .td-go { width: 100%; min-height: 54px; font-size: 18px; font-weight: bold; border-radius: 10px; background: var(--g-acc); color: var(--g-acc-fg); }
+    .td-end p { margin: 0 0 10px; line-height: 1.5; }
+    .td-end b { display: block; font-size: 18px; color: var(--g-ok); }
+
+    /* 練習：內容＋底部固定列（sticky：捲到底時自然排在內容後面，不蓋住東西） */
+    #v-practice { max-width: 640px; min-height: calc(var(--pr-h) + 20px); margin: 0 auto -20px; display: flex; flex-direction: column; }   /* −20px＝吃掉 body 底部留白，固定列捲到底也貼著導覽 */
+    .pr-side { display: none; }
+    #prBody { flex: 1; min-width: 0; padding-bottom: 12px; }
+    #prBody.has-prog { padding-bottom: 60px; }   /* 伴奏中「現在什麼和弦」那條浮在固定列上面，留位置給它 */
+    .pr-top { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+    #v-practice .pr-back { padding: 0 12px 0 0; background: transparent; color: var(--g-hi); font-size: 15px; }
+    #v-practice .pr-back:hover { background: transparent; text-decoration: underline; }
+    .pr-time { font-size: 18px; font-weight: bold; font-variant-numeric: tabular-nums; color: var(--g-fg); }
+    #v-practice .pr-title { margin: 2px 0 10px; font-size: 20px; line-height: 1.4; }
+    .pr-title:focus { outline: none; }
+    #prBody .ex, #prBody .quiz { background: transparent; border: 0; box-shadow: none; margin: 0; padding: 0; }
+    #prBody .quiz h4 { display: none; }   /* 標題上面已經有了 */
+    #prBody .ex-steps > summary { display: none; }   /* 開合用下面的「看完整步驟」 */
+    #prBody .ex-steps ol { margin: 10px 0 0; padding-left: 24px; font-size: 16px; line-height: 1.65; }
+    #prBody .ex-steps li { margin-bottom: 6px; white-space: pre-line; }
+    .pr-clip > li:nth-child(n+3) { display: none; }
+    #v-practice .pr-more { display: block; padding: 0 4px; background: transparent; color: var(--g-hi); font-size: 15px; text-decoration: underline; }
+    #prBody .ex-pass { margin: 10px 0; padding: 10px 12px; background: var(--g-card); border-left: 4px solid var(--g-ok); border-radius: 6px; font-size: 16px; line-height: 1.6; white-space: pre-line; }
+    .pr-text { margin: 0; font-size: 16px; line-height: 1.8; white-space: pre-line; }
+    #prBody a { color: var(--g-hi); }
+
+    #prBody button[data-label]:disabled { background: var(--g-card2); color: var(--g-dim); border: 1px solid var(--g-line); opacity: 1; cursor: default; }
+
+    /* 圖：手機一次一張 */
+    .pr-dgnav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0; }
+    .pr-pg { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+    #v-practice .pr-pg button { width: 44px; padding: 0; font-size: 22px; background: var(--g-card); color: var(--g-fg); border: 1px solid var(--g-line); }
+    .pr-seg { display: flex; margin-left: auto; }
+    #v-practice .pr-seg button { padding: 0 11px; font-size: 14px; background: var(--g-card); color: var(--g-fg); border: 1px solid var(--g-line); border-radius: 0; }
+    #v-practice .pr-seg button + button { border-left: 0; }
+    #v-practice .pr-seg button[aria-pressed="true"] { background: var(--g-acc); color: var(--g-acc-fg); }
+    #prBody .dg { width: 100%; box-sizing: border-box; }
+    #prBody .dg-row { margin: 0 0 10px; }
+    #prBody .dg-scroll svg { margin: 0 auto; }
+
+    /* 固定列 */
+    #prBar { position: sticky; bottom: var(--g-nav-h); z-index: 40; margin: 0 -8px; padding: 0 8px 10px; background: var(--g-bg); border-top: 1px solid var(--g-line); display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+    #prBar:has(> .pr-skip[hidden]) { padding-top: 8px; }
+    #v-practice #prBar .pr-skip { align-self: center; padding: 0 16px; background: transparent; color: var(--g-dim); font-size: 14px; text-decoration: underline; }
+    #v-practice #prBar .pr-next { min-height: 50px; font-size: 17px; font-weight: bold; border-radius: 10px; background: var(--g-acc); color: var(--g-acc-fg); }
+    .pr-dock:empty { display: none; }
+    #prBar .shared-bar { position: static; margin: 0; padding: 0; background: transparent; border: 0; box-shadow: none; display: block; }
+    #prBar .shared-bar .sb-group:first-child { flex-wrap: nowrap; justify-content: center; gap: 6px; }
+    #prBar .shared-bar button, #prBar .shared-bar input, #prBar .shared-bar select { min-height: 44px; margin: 0; padding: 0 8px; font-size: 15px; white-space: nowrap; }
+    #prBar #mDown, #prBar #mUp { min-width: 48px; }
+    #prBar .shared-bar #mBpm { width: 58px; font-size: 18px; font-weight: bold; text-align: center; }
+    #prBar #mToggle { flex: 1; max-width: 160px; }
+    #prBar .sb-label, #prBar .sb-unit { display: none; }
+    #prBar .shared-bar > .sb-group:last-child { display: none; }   /* 級數／音名／唱名放在圖旁邊 */
+    /* 伴奏中：和弦與小節數浮在固定列上緣，不擠節拍器 */
+    #prBar #progBox { position: absolute; left: 0; right: 0; bottom: 100%; flex-wrap: nowrap; justify-content: space-between; padding: 4px 10px; background: var(--g-card); color: var(--g-fg); border-top: 1px solid var(--g-line); }
+    #prBar .shared-bar #progBox .sb-pname { display: none; }
+    #prBar #progBox > span, #prBar #progBox > span > * { font-size: 15px; }
+    #prBar #progNow { color: var(--g-hi); font-size: 20px; }
+    @media (max-width: 379.98px) {
+      #prBar .shared-bar .sb-group:first-child { gap: 4px; }
+      #prBar #mDown, #prBar #mUp { min-width: 44px; }
+      #prBar .shared-bar button, #prBar .shared-bar input, #prBar .shared-bar select { padding: 0 4px; font-size: 14px; }
+      #prBar .shared-bar #mBpm { width: 48px; }
+      #prBar .lamps { display: none; }
+    }
+
+    /* 電腦：左欄今天 4 項、右邊練習，指板圖放大 */
+    @media (min-width: 900px) {
+      #v-practice { max-width: 1180px; display: grid; grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: 1fr auto; column-gap: 28px; }
+      .pr-side { display: block; grid-row: 1 / 3; }
+      .pr-side .td-list { position: sticky; top: calc(var(--g-top-h) + 12px); }
+      .pr-side .td-title { font-size: 15px; }
+      #v-practice .pr-title { font-size: 24px; }
+      .pr-clip > li:nth-child(n+3) { display: list-item; }
+      #v-practice .pr-more, .pr-pg { display: none; }
+      #prBody .dg-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 12px; }
+      #prBody .dg-scroll svg { width: 100%; height: auto; max-height: 340px; }
+      #prBar { grid-column: 2; margin: 0; padding: 10px 0; flex-direction: row; align-items: center; gap: 12px; }
+      #prBar .pr-dock { order: 0; margin-right: auto; }
+      #v-practice #prBar .pr-skip { order: 1; align-self: center; margin-left: auto; }
+      #v-practice #prBar .pr-next { order: 2; min-width: 200px; }
+      #prBar #mToggle { min-width: 110px; }
+    }
+    @media (max-width: 899.98px) {
+      /* 樂句頁從今天進來：多了倒數，曲名自己一行，長的也不擠 */
+      .ph-head.from-today { flex-wrap: wrap; row-gap: 0; padding-bottom: 4px; }
+      .ph-head.from-today h2 { order: 1; flex-basis: 100%; }
+      .ph-head.from-today .ph-tempo { margin-left: auto; }
+      #prBody .dg-row { display: block; }
+      #prBody .dg-row > .dg:not(.pr-on) { display: none; }
     }
   </style>
 </head>
 <body>
   <!-- build:engine-v1 -->
-  <header class="site-head">
-    <h1>吉他指法庫</h1>
-    <p>指法庫＋16 週課程：每天 30 分鐘、每週 5 天</p>
-  </header>
-  <nav class="tabbar" id="tabbar" role="tablist" aria-label="課程分頁"></nav>
-  <div class="course-map" id="courseMap"></div>
-  <details class="daily" id="dailyBox"></details>
+  <main id="gMain">
   <div class="engine-alert" id="engineAlert" hidden></div>
   <div class="shared-bar" id="sharedBar">
     <div class="sb-group">
@@ -551,16 +916,15 @@
     </div>
   </div>
 
-  <section class="tab-panel" id="tab-1" role="tabpanel" data-tab="1">
-  <h2 style="text-align:center; margin-bottom:8px; color:#5d4037;">吉他指法庫</h2>
-  <p style="text-align:center; color:#8d6e63; font-size:14px; margin-bottom:20px;">點擊指板上的位置來標記指法，或使用下方預設和弦</p>
+  <section class="g-view tab-panel" id="tab-1" data-tab="1" hidden>
+  <h2>指法庫</h2>
 
   <div class="container">
     <div class="left-panel">
       <div class="stage">
       <div class="toolbar">
       <div class="controls">
-        <select id="chordSelect">
+        <select id="chordSelect" aria-label="預設和弦">
           <option value="">-- 選擇預設和弦 --</option>
           <option value="C">C 大三和弦</option>
           <option value="G">G 大三和弦</option>
@@ -579,23 +943,16 @@
           <option value="Fmaj7">Fmaj7 大七和弦</option>
           <option value="Cmaj7">Cmaj7 大七和弦</option>
         </select>
-        <input id="chordName" placeholder="和弦名稱 (如 Cadd9)" />
-        <button onclick="saveChord()">儲存指法</button>
-        <button onclick="clearBoard()" style="background:#a1887f">清空</button>
+        <button class="tl-sub" onclick="clearBoard()">清空</button>
       </div>
 
       <div class="divider"></div>
 
       <div class="sound-controls">
-        <button onclick="playNotesSequential()">🎵 逐音</button>
-        <button onclick="playNotesTogether()">🎶 齊發</button>
-        <button onclick="highlightSameNotes()">🔍 相同音</button>
+        <button onclick="playNotesSequential()">逐音</button>
+        <button onclick="playNotesTogether()">齊發</button>
+        <button onclick="highlightSameNotes()">相同音</button>
       </div>
-
-      <div class="divider"></div>
-
-      <!-- Note toggle buttons (C-D-E-F-G-A-B) -->
-      <div class="note-toggle-row" id="noteToggleRow"></div>
       </div>
 
       <div class="fretboard-scroll">
@@ -614,14 +971,23 @@
 
       <div class="finger-bar" id="fingerBar"></div>
 
+      <div class="tl-below">
+        <div class="tl-save">
+          <input id="chordName" placeholder="和弦名稱 (如 Cadd9)" aria-label="和弦名稱" />
+          <button onclick="saveChord()">儲存指法</button>
+        </div>
+        <!-- Note toggle buttons (C-D-E-F-G-A-B) -->
+        <div class="note-toggle-row" id="noteToggleRow"></div>
+      </div>
+
       <div class="saved-panel">
         <div class="saved-head">
           <h3>已儲存的指法</h3>
           <div class="storage-controls">
-            <button id="bindBtn" onclick="relinkDataFile()">🔗 連結資料檔</button>
-            <button onclick="exportData()">📥 匯出</button>
-            <button onclick="importData()">📤 匯入</button>
-            <button class="danger" onclick="clearAllStorage()">🗑️ 清空全部</button>
+            <button id="bindBtn" onclick="relinkDataFile()">連結資料檔</button>
+            <button onclick="exportData()">匯出</button>
+            <button onclick="importData()">匯入</button>
+            <button class="danger" onclick="clearAllStorage()">清空全部</button>
           </div>
         </div>
         <div id="fileStatus" style="font-size:12px; color:#8d6e63; margin:2px 0 8px;">尚未連結資料檔</div>
@@ -645,13 +1011,23 @@
 
   </section>
 
-  <section class="tab-panel course-panel" id="tab-2" role="tabpanel" data-tab="2" hidden></section>
-  <section class="tab-panel course-panel" id="tab-3" role="tabpanel" data-tab="3" hidden></section>
-  <section class="tab-panel course-panel" id="tab-4" role="tabpanel" data-tab="4" hidden></section>
-  <section class="tab-panel course-panel" id="tab-5" role="tabpanel" data-tab="5" hidden></section>
-  <section class="tab-panel course-panel" id="tab-6" role="tabpanel" data-tab="6" hidden></section>
-
-  <section class="tab-panel" id="tab-8" role="tabpanel" data-tab="8" hidden>
+  <section class="g-view tab-panel" id="v-today"></section>
+  <section class="g-view tab-panel" id="v-practice" hidden>
+    <div id="prBody"></div>
+    <div id="prBar"></div>
+  </section>
+  <section class="g-view tab-panel" id="v-course" hidden></section>
+  <section class="g-view tab-panel course-panel" id="tab-2" data-tab="2" hidden></section>
+  <section class="g-view tab-panel course-panel" id="tab-3" data-tab="3" hidden></section>
+  <section class="g-view tab-panel course-panel" id="tab-4" data-tab="4" hidden></section>
+  <section class="g-view tab-panel course-panel" id="tab-5" data-tab="5" hidden></section>
+  <section class="g-view tab-panel course-panel" id="tab-6" data-tab="6" hidden></section>
+  <section class="g-view tab-panel course-panel" id="tab-7" data-tab="7" hidden></section>
+  <section class="g-view tab-panel" id="tab-11" data-tab="11" hidden>
+  <div class="ph-lab" id="phLab"></div>
+  </section>
+  <section class="g-view tab-panel" id="v-tools" hidden></section>
+  <section class="g-view tab-panel" id="tab-8" role="tabpanel" data-tab="8" hidden>
   <section class="capo-tool" id="capoTool">
     <h3>去 Capo 移調</h3>
     <textarea id="cpText" spellcheck="false" placeholder="貼上和弦譜" aria-label="和弦譜"></textarea>
@@ -667,23 +1043,8 @@
     <div class="cp-out" id="cpOut" hidden></div>
   </section>
   </section>
-  <section class="tab-panel" id="tab-9" role="tabpanel" data-tab="9" hidden>
-  <a class="ls-entry" id="lsEntry" href="listen.html">
-    <b>聽音扒譜</b>
-    <span>貼 YouTube 網址，或載入電腦裡的影片、音檔 → 自動抓音、和弦、六線譜，可以手動修譜。</span>
-    <span class="ls-entry-go">開啟 →</span>
-  </a>
-  </section>
-  <section class="tab-panel" id="tab-10" role="tabpanel" data-tab="10" hidden>
-  <a class="ls-entry" id="cmEntry" href="chordmap.html">
-    <b>和弦地圖</b>
-    <span>選起點和弦、終點和弦 → 圖上亮出怎麼走過去，每一步附按法、可以播放。</span>
-    <span class="ls-entry-go">開啟 →</span>
-  </a>
-  </section>
-  <section class="tab-panel" id="tab-11" role="tabpanel" data-tab="11" hidden>
-  <div class="ph-lab" id="phLab"></div>
-  </section>
+  </main>
+
   <script id="course-data">
 // 吉他指法庫 課程內容 v3（tab2–tab6＋延伸 tab7）。由 gen_course.js 產生，格式依規格 6.9＋v2＋v3 修訂（D 節介面）。
 window.COURSE = {
@@ -5909,7 +6270,7 @@ window.COURSE = {
       const el = document.getElementById('fileStatus');
       if (!el) return;
       el.textContent = text;
-      el.style.color = tone === 'ok' ? '#2e7d32' : (tone === 'warn' ? '#ef6c00' : '#8d6e63');
+      el.style.color = tone === 'ok' ? 'var(--g-ok)' : (tone === 'warn' ? 'var(--g-hi)' : 'var(--g-dim)');
     }
 
     // ---- 寫入：localStorage 一定寫（快取），有綁檔就同時寫回檔案 ----
@@ -6244,7 +6605,7 @@ window.COURSE = {
             const y = (s + 1) * strSp;
             const dot = document.createElement('div');
             const color = NOTE_COLORS[fullNoteName];
-            dot.style.cssText = 'position:absolute; left:' + (x - 12) + 'px; top:' + (y - 12) + 'px; width:24px; height:24px; background:rgba(255,255,255,0.35); border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:bold; color:' + color + '; z-index:8; border:1px solid rgba(255,255,255,0.3);';
+            dot.style.cssText = 'position:absolute; left:' + (x - 12) + 'px; top:' + (y - 12) + 'px; width:24px; height:24px; background:' + color + '; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:bold; color:' + (fullNoteName === 'A' ? '#fff' : '#000') + '; z-index:8; border:1px solid rgba(255,255,255,0.3);';
             dot.textContent = fullNoteName;
             layer.appendChild(dot);
           }
@@ -6389,7 +6750,7 @@ window.COURSE = {
         const y = (s + 1) * strSp;
         const x = f === 0 ? nutW / 2 : nutW + f * fretSp - fretSp / 2;
         const color = FINGER_COLORS[finger] || '#fff';
-        const txt = (finger === 'O' || finger === 1 || finger === 2 || finger === 3) ? '#5d4037' : '#fff';
+        const txt = (finger === 4 || finger === 'X') ? '#fff' : '#1b0f0b';
         const dot = document.createElement('div');
         dot.style.cssText = 'position:absolute; left:' + (x-14) + 'px; top:' + (y-14) + 'px; width:28px; height:28px; background:' + color + '; border-radius:50%; border:2px solid #fff; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:14px; color:' + txt + '; z-index:15; box-shadow:0 2px 6px rgba(0,0,0,0.4);';
         dot.textContent = finger;
@@ -6548,9 +6909,12 @@ window.COURSE = {
         header.className = 'chord-header';
         const left = document.createElement('div');
         left.className = 'chord-header-left';
-        left.innerHTML = '<span class="chord-name">' + chord.name + '</span><span class="chord-time">' + chord.timestamp + '</span>';
+        const nameBtn = document.createElement('button'), time = document.createElement('span');
+        nameBtn.className = 'chord-name'; nameBtn.textContent = chord.name;
+        time.className = 'chord-time'; time.textContent = chord.timestamp || '';
+        left.append(nameBtn, time);
         const del = document.createElement('button');
-        del.className = 'chord-del'; del.textContent = 'X';
+        del.className = 'chord-del'; del.textContent = 'X'; del.setAttribute('aria-label', '刪除 ' + chord.name);
         del.onclick = function(e) {
           e.stopPropagation();
           savedChords.splice(idx, 1);
@@ -6587,8 +6951,8 @@ window.COURSE = {
   </script>
 
   <script>
-  // ==================== v1 課程引擎（tab2–tab6、共用元件）====================
-  // 只讀 window.COURSE（DOMContentLoaded 之後才讀，所以 course-data 放前放後都行）。
+  // ==================== 課程引擎（路由、課程頁、題卡、測驗、共用元件）====================
+  // 只讀 window.COURSE（course-data 要排在這支前面）。頁面怎麼分工見 v15_接口.md。
   // 借用上方原站的 PRESET_CHORDS、getAudioContext、getNoteFreq、getMidiNote（發聲用自己的 tone()，跟 playTone 同一種聲音，但停得掉）。
   (function () {
     'use strict';
@@ -6624,6 +6988,44 @@ window.COURSE = {
     function shuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; } return arr; }
     function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
     function txt(v) { return v === null || v === undefined ? '' : String(v); }
+    function emit(type, detail) { document.dispatchEvent(new CustomEvent(type, { detail: detail })); }
+
+    // ---------- 課程索引 ----------
+    const COURSE = window.COURSE && Array.isArray(window.COURSE.stages) ? window.COURSE : { stages: [] };
+    const EX = Object.create(null), QZ = Object.create(null), STAGE = Object.create(null);   // 題目 id、測驗 id → 資料；兩種 id → 階段
+    COURSE.stages.forEach(function (st) {
+      (st.exercises || []).forEach(function (ex) { EX[ex.id] = ex; STAGE[ex.id] = st; });
+      (st.quizzes || []).forEach(function (q) { QZ[q.id] = q; STAGE[q.id] = st; });
+    });
+    // 一個階段照週排好的題目：[{ week, focus, ids }]；沒排進週計畫的放最後
+    function weeksOf(st) {
+      const used = {}, exs = st.exercises || [];
+      const out = (st.weekPlan || []).map(function (w) {
+        const ids = (w.exercises || []).concat(exs.filter(function (ex) { return ex.week === w.week; }).map(function (ex) { return ex.id; }));
+        return { week: w.week, focus: w.focus, ids: ids.filter(function (id) { return EX[id] && !used[id] && (used[id] = 1); }) };
+      });
+      const rest = exs.filter(function (ex) { return !used[ex.id]; }).map(function (ex) { return ex.id; });
+      return rest.length ? out.concat({ week: null, focus: '', ids: rest }) : out;
+    }
+    function order() {
+      const ids = [], core = COURSE.stages.filter(function (st) { return !st.extension; }), ext = COURSE.stages.filter(function (st) { return st.extension; });
+      core.concat(ext).forEach(function (st) { weeksOf(st).forEach(function (w) { ids.push.apply(ids, w.ids); }); });
+      return ids;
+    }
+
+    // 課文裡的「tab4」是舊分頁編號：顯示時換成頁名連結（資料不改）。後面本來就接著頁名的（tab1 指法庫）併進連結，不重複寫
+    const TAB_NAMES = { 1: '指法庫', 2: '指板地圖', 3: '大調＋自然小調', 4: '三和弦琶音', 5: '五聲音階', 6: '即興應用', 7: '延伸音階', 8: 'Capo 移調' };
+    function linkify(text) {
+      const re = /tab([1-8])(?!\d)( (?:指法庫|五聲音階|即興(?=過關)))?/g, out = [];
+      let i = 0, m;
+      text = txt(text);
+      while ((m = re.exec(text))) {
+        out.push(text.slice(i, m.index), h('a', { href: '#' + (m[1] === '1' || m[1] === '8' ? 'tool/' : 'course/') + m[1], text: TAB_NAMES[m[1]] }));
+        i = re.lastIndex;
+      }
+      return out.concat(text.slice(i));
+    }
+    function tabText(text) { return linkify(text).map(function (x) { return x.textContent || x; }).join(''); }   // 標題、外部連結的字：只換名字
 
     // ---------- 存檔：新 key，全部 try/catch；舊的 guitar_chords_data 完全不碰 ----------
     const PROG_KEY = 'guitar_course_v1', UI_KEY = 'guitar_course_ui';
@@ -6957,7 +7359,7 @@ window.COURSE = {
         // accent：位置、畫法（橫向六角形、紫色）跟根音／和弦音／橘點／測驗對錯都不同色
         const blues = T.compute({ kind: 'scale', key: 'A', scale: 'bluesMinor', frets: [5, 8], accent: [6] });
         const accAt = blues.filter(function (x) { return roleOf(x) === 'accent'; }).map(function (x) { return x.s + '弦' + x.f; });
-        const fills = ['root', 'chord', 'scale', 'ok', 'ng'].map(function (k) { return COLORS[k].fill.toLowerCase(); }).concat(['#ff7043', '#ffb300']);
+        const fills = ['root', 'chord', 'scale', 'ok', 'ng'].map(function (k) { return COLORS[k].fill.toLowerCase(); });
         check(JSON.stringify(accAt) === '["5弦6","3弦8"]' && COLORS.accent.shape === 'hex' && fills.indexOf(COLORS.accent.fill.toLowerCase()) < 0 &&
           roleOf(blues.filter(function (x) { return x.s === 6 && x.f === 5; })[0]) === 'root',
           'accent：藍調音在 5 弦 6 格、3 弦 8 格，畫成橫向六角形、顏色不跟紅／黃／橘／綠撞（實得 ' + accAt.join('、') + '）');
@@ -7215,14 +7617,15 @@ window.COURSE = {
     };
 
     // ==================== 指板圖（SVG，唯讀；測驗時可點） ====================
+    // 顏色全走 theme.css 的變數（寫在 style 裡），切淺色深色不用重畫
     const COLORS = {
-      root: { fill: '#e53935', stroke: '#fff', text: '#fff' },
-      chord: { fill: '#ffb300', stroke: '#fff', text: '#3e2723' },
-      scale: { fill: '#efebe9', stroke: '#bcaaa4', text: '#3e2723' },
-      // 特色音：橫向六角形＋紫色（v4 由菱形改寬，字才放得下）。紅＝根音、黃＝和弦音、橘（#ff7043）＝節拍器重拍燈／tab1 食指、綠／紅＝測驗對錯，都是圓點、沒用紫色
-      accent: { fill: '#7e57c2', stroke: '#fff', text: '#fff', shape: 'hex', zh: '紫色' },
-      ok: { fill: '#66bb6a', stroke: '#fff', text: '#fff' },
-      ng: { fill: '#e53935', stroke: '#fff', text: '#fff' }
+      root: { fill: 'var(--g-dot-root)', text: 'var(--g-dot-root-fg)' },
+      chord: { fill: 'var(--g-dot-chord)', text: 'var(--g-dot-chord-fg)' },
+      scale: { fill: 'var(--g-dot-scale)', text: 'var(--g-dot-scale-fg)' },
+      // 特色音：橫向六角形＋紫色（v4 由菱形改寬，字才放得下），其他都是圓點
+      accent: { fill: 'var(--g-dot-accent)', text: 'var(--g-dot-accent-fg)', shape: 'hex', zh: '紫色' },
+      ok: { fill: 'var(--g-ok)', text: 'var(--g-card)' },   // 測驗對錯：這兩色在深色是淺底，字用卡片色才看得到
+      ng: { fill: 'var(--g-bad)', text: 'var(--g-card)' }
     };
     const INLAYS = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
     // range [lo,hi]；lo＝0 時多畫一欄空弦。fitW（可省略）：把格寬縮到放得進這個寬度（最窄 17＝360 寬手機放得下 0–15 格，還放不下就橫捲）。回傳 svg 與座標函式。
@@ -7235,45 +7638,45 @@ window.COURSE = {
       const x0 = LEFT + OPENW, x1 = x0 + nF * FW, yB = TOP + 5 * SS;
       const W = x1 + 8, H = yB + 34;
       const svg = sv('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img' });
-      svg.appendChild(sv('rect', { x: x0, y: TOP - 10, width: x1 - x0, height: yB - TOP + 20, rx: 4, fill: '#3e2723' }));
-      if (OPENW) svg.appendChild(sv('rect', { x: LEFT, y: TOP - 10, width: OPENW, height: yB - TOP + 20, rx: 4, fill: '#d7ccc8', opacity: 0.35 }));
+      svg.appendChild(sv('rect', { x: x0, y: TOP - 10, width: x1 - x0, height: yB - TOP + 20, rx: 4, style: 'fill:var(--g-bd-bg)' }));
+      if (OPENW) svg.appendChild(sv('rect', { x: LEFT, y: TOP - 10, width: OPENW, height: yB - TOP + 20, rx: 4, style: 'fill:var(--g-bd-line)', opacity: 0.25 }));
       INLAYS.forEach(function (f) {
         if (f < first || f > hi) return;
         const cx = x0 + (f - first + 0.5) * FW;
         const ys = f % 12 === 0 ? [TOP + 1.5 * SS, TOP + 3.5 * SS] : [TOP + 2.5 * SS];
-        ys.forEach(function (cy) { svg.appendChild(sv('circle', { cx: cx, cy: cy, r: 5, fill: '#8d6e63', opacity: 0.6 })); });
+        ys.forEach(function (cy) { svg.appendChild(sv('circle', { cx: cx, cy: cy, r: 5, style: 'fill:var(--g-bd-line)', opacity: 0.45 })); });
       });
-      svg.appendChild(sv('line', { x1: x0, y1: TOP - 10, x2: x0, y2: yB + 10, stroke: first === 1 ? '#d7ccc8' : '#a1887f', 'stroke-width': first === 1 ? 5 : 2 }));
+      svg.appendChild(sv('line', { x1: x0, y1: TOP - 10, x2: x0, y2: yB + 10, style: 'stroke:var(' + (first === 1 ? '--g-bd-in' : '--g-bd-line') + ')', 'stroke-width': first === 1 ? 5 : 2 }));
       for (let k = 1; k <= nF; k++) {
         const x = x0 + k * FW;
-        svg.appendChild(sv('line', { x1: x, y1: TOP - 10, x2: x, y2: yB + 10, stroke: '#a1887f', 'stroke-width': 2 }));
+        svg.appendChild(sv('line', { x1: x, y1: TOP - 10, x2: x, y2: yB + 10, style: 'stroke:var(--g-bd-line)', opacity: 0.55, 'stroke-width': 2 }));
       }
       const NAMES = ['', 'E', 'B', 'G', 'D', 'A', 'E'], TH = [0, 1, 1.3, 1.6, 2, 2.4, 2.8];
       for (let s = 1; s <= 6; s++) {
         const y = TOP + (s - 1) * SS;
-        svg.appendChild(sv('line', { x1: OPENW ? LEFT : x0, y1: y, x2: x1, y2: y, stroke: '#e0e0e0', 'stroke-width': TH[s] }));
-        svg.appendChild(sv('text', { x: 4, y: y + 4, 'font-size': 11, fill: '#8d6e63', 'font-family': 'monospace' }, NAMES[s]));
+        svg.appendChild(sv('line', { x1: OPENW ? LEFT : x0, y1: y, x2: x1, y2: y, style: 'stroke:var(--g-bd-line)', 'stroke-width': TH[s] }));
+        svg.appendChild(sv('text', { x: 4, y: y + 4, 'font-size': 11, style: 'fill:var(--g-bd-fg)', 'font-family': 'monospace' }, NAMES[s]));
       }
       function xOf(f) { return f === 0 ? LEFT + OPENW / 2 : x0 + (f - first + 0.5) * FW; }
       function yOf(s) { return TOP + (s - 1) * SS; }
-      if (OPENW) svg.appendChild(sv('text', { x: xOf(0), y: yB + 28, 'font-size': 11, fill: '#8d6e63', 'text-anchor': 'middle', 'font-family': 'monospace' }, '0'));
-      for (let f = first; f <= hi; f++) svg.appendChild(sv('text', { x: xOf(f), y: yB + 28, 'font-size': 11, fill: '#8d6e63', 'text-anchor': 'middle', 'font-family': 'monospace' }, String(f)));
+      if (OPENW) svg.appendChild(sv('text', { x: xOf(0), y: yB + 28, 'font-size': 11, style: 'fill:var(--g-bd-fg)', 'text-anchor': 'middle', 'font-family': 'monospace' }, '0'));
+      for (let f = first; f <= hi; f++) svg.appendChild(sv('text', { x: xOf(f), y: yB + 28, 'font-size': 11, style: 'fill:var(--g-bd-fg)', 'text-anchor': 'middle', 'font-family': 'monospace' }, String(f)));
       return { svg: svg, xOf: xOf, yOf: yOf, FW: FW, SS: SS, OPENW: OPENW, lo: lo, hi: hi };
     }
     // 特色音的橫向六角形（圖上的點、圖例小圖示共用）：半高 11＝上下弦的點不相疊（弦距 24）；半寬 17、平邊半長 11＝10px 的「♯Sol」放得下，左右尖角跟圓點一眼分得出來
     function hexPts(x, y) { return [x - 11, y - 11, x + 11, y - 11, x + 17, y, x + 11, y + 11, x - 11, y + 11, x - 17, y].join(' '); }
     function accentIcon() {
       const s = sv('svg', { class: 'dg-accent', width: 17, height: 11, viewBox: '0 0 34 22', 'aria-hidden': 'true' });
-      s.appendChild(sv('polygon', { points: hexPts(17, 11), fill: COLORS.accent.fill }));
+      s.appendChild(sv('polygon', { points: hexPts(17, 11), style: 'fill:' + COLORS.accent.fill }));
       return s;
     }
     function drawDot(b, s, f, label, role) {
       const c = COLORS[role] || COLORS.scale;
-      const g = sv('g', { 'data-k': s + '-' + f }), x = b.xOf(f), y = b.yOf(s);
+      const g = sv('g', { 'data-k': s + '-' + f }), x = b.xOf(f), y = b.yOf(s), paint = 'fill:' + c.fill + ';stroke:' + c.text;
       g.appendChild(c.shape === 'hex'
-        ? sv('polygon', { points: hexPts(x, y), fill: c.fill, stroke: c.stroke, 'stroke-width': 1.5 })
-        : sv('circle', { cx: x, cy: y, r: 10.5, fill: c.fill, stroke: c.stroke, 'stroke-width': 1.5 }));
-      if (label) g.appendChild(sv('text', { x: x, y: y + 3.5, 'font-size': label.length > (c.shape ? 4 : 3) ? 8 : 10, 'font-weight': 'bold', 'text-anchor': 'middle', fill: c.text, 'font-family': 'Segoe UI, sans-serif' }, label));
+        ? sv('polygon', { points: hexPts(x, y), style: paint, 'stroke-width': 1.5 })
+        : sv('circle', { cx: x, cy: y, r: 10.5, style: paint, 'stroke-width': 1.5 }));
+      if (label) g.appendChild(sv('text', { x: x, y: y + 3.5, 'font-size': label.length > (c.shape ? 4 : 3) ? 8 : 10, 'font-weight': 'bold', 'text-anchor': 'middle', style: 'fill:' + c.text, 'font-family': 'Segoe UI, sans-serif' }, label));
       b.svg.appendChild(g);
       return g;
     }
@@ -7288,10 +7691,11 @@ window.COURSE = {
       return [lo, Math.max(hi, lo + 3)];
     }
     function roleOf(n) { return n.root ? 'root' : n.accent ? 'accent' : n.chord ? 'chord' : 'scale'; }
-    const diagrams = [];   // 已畫的圖，切換標籤模式時重畫
+    const diagrams = [];   // 這一頁已畫的圖，切換標籤模式時重畫；換頁時清空
     function paintDiagram(d) {
       const b = drawBoard(rangeOf(d.spec, d.notes));
       d.notes.forEach(function (n) { drawDot(b, n.s, n.f, labelOf(n), roleOf(n)); });
+      b.svg.setAttribute('aria-label', '指板圖' + (d.spec.title ? '：' + tabText(d.spec.title) : ''));
       d.holder.textContent = '';
       d.holder.appendChild(b.svg);
     }
@@ -7312,7 +7716,7 @@ window.COURSE = {
       const rootNote = spec.chordTones && notes.filter(function (n) { return n.root; })[0];   // 有 chordTones：紅點是和弦根音，不是調的 1
       // 自動加的兩段各自不斷行（手機上才不會斷成「（和弦根／音）」），整段接在標題後面一起換行；textContent 跟以前一樣
       const tail = [pat && pat + ' 圖案', rootNote && '紅點＝' + rootNote.name + '（和弦根音）'].filter(Boolean);
-      const title = txt(spec.title);
+      const title = tabText(spec.title);
       wrap.appendChild(h('div', { class: 'dg-head' }, h('span', null, title, tail.map(function (t, i) { return [i || title ? '・' : '', h('span', { style: 'white-space:nowrap', text: t })]; })), btn));
       wrap.appendChild(holder);
       const acc = notes.filter(function (n) { return roleOf(n) === 'accent'; });
@@ -7455,7 +7859,9 @@ window.COURSE = {
           add(fb, !q.secs || !ok ? msg : inTime ? msg + '（' + sec.toFixed(1) + ' 秒）' : ['答對', nw('（' + sec.toFixed(1) + ' 秒；'), nw('超過 ' + q.secs + ' 秒，'), nw('不算進過關題數）')]);
           nextBtn.hidden = false;
           quizState.current = null;
-          nextBtn.focus();
+          nextBtn.focus({ preventScroll: true });
+          const over = nextBtn.getBoundingClientRect().bottom + 8 - (window.innerHeight - covers().bottom);   // 不要躲在底部固定列後面
+          if (over > 0) window.scrollBy(0, over);
         }
         body.appendChild(h('div', { class: 'muted', text: '第 ' + i + '／' + QUIZ_N + ' 題　目前答對 ' + score + (q.secs ? '（' + q.secs + ' 秒內 ' + fast + '）' : '') }));   // 有計時：過關只算秒數內的，一起寫
         body.appendChild(h('div', { class: 'quiz-q', text: item.text }));
@@ -7478,14 +7884,28 @@ window.COURSE = {
         body.appendChild(fb);
         body.appendChild(nextBtn);
         t0 = performance.now();   // 題目出現了才開始計時
-        if (q.secs) bringQuestionIntoView(body, function () { if (!nextBtn.hidden) return; t0 = performance.now(); });   // v8：每一題都先把題目＋指板捲到吸頂列下面，捲完才重新起算（手機橫放第 2 題起原本會在畫面外）
+        if (q.secs) bringQuestionIntoView(body, function () { if (!nextBtn.hidden) return; t0 = performance.now(); });   // v8：每一題都先把題目＋指板捲到上下固定列之間，捲完才重新起算（手機橫放第 2 題起原本會在畫面外）
       }
-      // 題目（.quiz-q）到它下面那塊（指板／選項）的範圍放進「吸頂列下緣～畫面底」；放不下就對齊上緣。瞬間捲動，再等兩個畫面沒動才回呼
+      // 上下固定列（頂列、導覽、節拍器列、練習畫面的底列）各蓋住畫面多少
+      function covers() {
+        const vh = window.innerHeight, c = { top: 0, bottom: 0 };
+        document.querySelectorAll('.g-top, #gNav, #sharedBar, #prBar').forEach(function (el) {
+          const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+          if (!r.height || (cs.position !== 'fixed' && cs.position !== 'sticky')) return;
+          if (cs.position === 'sticky') {   // 還沒黏住也先算：捲過去就會黏住
+            if (cs.top !== 'auto') c.top = Math.max(c.top, parseFloat(cs.top) + r.height);
+            else c.bottom = Math.max(c.bottom, (parseFloat(cs.bottom) || 0) + r.height);
+          } else if (r.top + r.bottom < vh) c.top = Math.max(c.top, r.bottom);
+          else c.bottom = Math.max(c.bottom, vh - r.top);
+        });
+        return c;
+      }
+      // 題目（.quiz-q）到它下面那塊（指板／選項）的範圍放進上下固定列之間；放不下就對齊上緣。瞬間捲動，再等兩個畫面沒動才回呼
       function bringQuestionIntoView(body, done) {
-        const qEl = body.querySelector('.quiz-q'), sb = document.getElementById('sharedBar');
+        const qEl = body.querySelector('.quiz-q'), cov = covers();
         if (!qEl) return done();
-        const below = qEl.nextElementSibling || qEl, top = sb ? Math.max(sb.getBoundingClientRect().bottom, sb.offsetHeight) : 0;
-        const t = qEl.getBoundingClientRect().top, btm = below.getBoundingClientRect().bottom, vh = window.innerHeight;
+        const below = qEl.nextElementSibling || qEl, top = cov.top;
+        const t = qEl.getBoundingClientRect().top, btm = below.getBoundingClientRect().bottom, vh = window.innerHeight - cov.bottom;
         const dy = t < top ? t - top : btm > vh ? Math.min(btm - vh, t - top) : 0;
         if (dy) window.scrollBy(0, dy);
         let last = window.scrollY, still = 0, n = 0;
@@ -7501,10 +7921,10 @@ window.COURSE = {
         quizState.current = null;
         body.textContent = '';
         body.appendChild(h('div', { class: 'quiz-q', text: '得分 ' + score + '／' + QUIZ_N }));
-        const need = quizNeed(q), passed = (q.secs ? fast : score) >= need, S = q.secs;   // 這一輪的分數對過關線；最佳成績照舊另外存（課程地圖％只算題卡勾選，不看測驗）
+        const need = quizNeed(q), passed = (q.secs ? fast : score) >= need, S = q.secs;   // 這一輪的分數對過關線；最佳成績照舊另外存
         body.appendChild(h('div', { class: 'quiz-res' + (passed ? ' ok' : ''), text: !S ? (passed ? '過關（' + score + '／' + QUIZ_N + '，要 ' + need + ' 題）' : '還差 ' + (need - score) + ' 題過關（' + score + '／' + QUIZ_N + '）')
           : (passed ? '過關（' : '還差 ' + (need - fast) + ' 題過關（') + fast + '／' + QUIZ_N + ' 題在 ' + S + ' 秒內答對，要 ' + need + ' 題）' }));   // 共答對幾題上面「得分」已經寫了
-        body.appendChild(h('div', { class: 'muted quiz-note', text: '課程地圖的進度只算練習卡勾「完成」，測驗不算進去。' }));   // 過關了地圖％不會動，先講，免得以為進度壞了
+        body.appendChild(h('div', { class: 'muted quiz-note', text: '階段過關＝題目都勾完成，加上這階段的測驗都過。' }));
         body.appendChild(h('button', { type: 'button', text: '再做一次', onclick: function () { runQuiz(q, body, onDone); } }));
         onDone(score, fast);
       }
@@ -7521,8 +7941,9 @@ window.COURSE = {
       // 每條弦的可點範圍以弦線為中心、上下各半個弦距；只開放題目指定的那條弦
       for (let f = item.frets[0]; f <= item.frets[1]; f++) {
         const w = f === 0 ? b.OPENW : b.FW;
-        const cell = sv('rect', { x: b.xOf(f) - w / 2, y: b.yOf(item.s) - b.SS / 2, width: w, height: b.SS, fill: '#fff9c4', 'fill-opacity': 0.12,
-          'data-s': item.s, 'data-f': f, style: 'cursor:pointer' });
+        const cell = sv('rect', { x: b.xOf(f) - w / 2, y: b.yOf(item.s) - b.SS / 2, width: w, height: b.SS, class: 'qz-cell',
+          'data-s': item.s, 'data-f': f, tabindex: 0, role: 'button', 'aria-label': item.s + ' 弦 ' + f + ' 格' });
+        cell.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cell.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
         cell.addEventListener('click', function () {
           if (answered) return;
           answered = true;
@@ -7589,14 +8010,14 @@ window.COURSE = {
     }
     function refLink(r) {
       if (!r || !r.url) return null;
-      const label = txt(r.label || r.url) + (r.t > 0 ? '（' + fmtT(r.t) + '）' : '');
+      const label = tabText(r.label || r.url) + (r.t > 0 ? '（' + fmtT(r.t) + '）' : '');
       if (!/^https?:\/\//i.test(r.url)) { console.warn('[COURSE] 參考連結不是 http(s)，不顯示連結：' + r.url); return h('span', { text: label }); }
       const url = r.t > 0 ? r.url + (r.url.indexOf('?') >= 0 ? '&' : '?') + 't=' + Math.floor(r.t) : r.url;
       return h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: label });
     }
     function textList(items, ordered) {
       const el = h(ordered ? 'ol' : 'ul');
-      (items || []).forEach(function (t) { el.appendChild(h('li', { text: txt(t) })); });
+      (items || []).forEach(function (t) { el.appendChild(h('li', null, linkify(t))); });
       return el;
     }
     function box(title) {
@@ -7604,25 +8025,29 @@ window.COURSE = {
       for (let i = 1; i < arguments.length; i++) add(el, arguments[i]);
       return el;
     }
-    function exCard(ex, onChange) {
-      const st = progress.ex[ex.id] || {};
+    // 存一題的紀錄（日期一律記今天），畫面上同一題的卡一起更新
+    function record(id, patch) {
+      if (!EX[id]) return;
+      const r = progress.ex[id] = Object.assign(progress.ex[id] || {}, patch, { date: today() });
+      saveProgress();
+      document.querySelectorAll('.ex[data-ex="' + id + '"]').forEach(function (card) {
+        const cb = card.querySelector('.ex-done input[type=checkbox]');
+        card.classList.toggle('done', !!r.done);
+        card.querySelector('.ex-date').textContent = '最後練習 ' + r.date;
+        if (cb) cb.checked = !!r.done;
+      });
+      emit('guitar:progress', { kind: 'ex', id: id });
+    }
+    // opts.practice：練習畫面用，不含標題列和勾選框（那邊自己有）
+    function exCard(id, opts) {
+      const ex = EX[id], st = progress.ex[id] || {};
       const eighth = !!(ex.bpm && /^\s*八分/.test(txt(ex.bpm.unit)));   // 看起始單位：「四分音符→八分音符」從四分開始
       const card = h('article', { class: 'ex' + (st.done ? ' done' : ''), id: 'ex-' + ex.id, 'data-ex': ex.id });
-      const dateEl = h('span', { class: 'muted', text: st.date ? '最後練習 ' + st.date : '還沒練過' });
-      function record(patch) {
-        const cur = progress.ex[ex.id] || {};
-        for (const k in patch) cur[k] = patch[k];
-        cur.date = today();
-        progress.ex[ex.id] = cur;
-        saveProgress();
-        dateEl.textContent = '最後練習 ' + cur.date;
-        card.classList.toggle('done', !!cur.done);
-        onChange();
+      if (!(opts && opts.practice)) {
+        const cb = h('input', { type: 'checkbox', onchange: function () { record(id, { done: cb.checked }); } });
+        cb.checked = !!st.done;
+        card.appendChild(h('div', { class: 'ex-head' }, h('h4', { text: tabText(ex.title) }), h('label', { class: 'ex-done' }, cb, '完成')));
       }
-      const cb = h('input', { type: 'checkbox', onchange: function () { record({ done: cb.checked }); } });
-      cb.checked = !!st.done;
-      card.appendChild(h('div', { class: 'ex-head' }, h('h4', { text: txt(ex.title) }), h('label', { class: 'ex-done' }, cb, '完成')));
-      if (ex.steps && ex.steps.length) card.appendChild(textList(ex.steps, true));
       const meta = h('div', { class: 'ex-meta' });
       if (ex.bpm) {
         const b = ex.bpm, same = b.target && txt(b.target) === txt(b.start);   // 起始＝目標時不講兩次同一個數字（v3 修正第 2 輪，D-7 例外）
@@ -7636,11 +8061,11 @@ window.COURSE = {
       }
       const bpmIn = h('input', { type: 'number', min: 20, max: 300, step: 1, 'aria-label': '目前 BPM', onchange: function () {
         const v = Math.round(Number(bpmIn.value));
-        record({ bpm: isFinite(v) && v > 0 ? v : null });
+        record(id, { bpm: isFinite(v) && v > 0 ? v : null });
       } });
       if (st.bpm) bpmIn.value = st.bpm;
       meta.appendChild(h('label', { class: 'ex-done' }, '目前 BPM', bpmIn));
-      meta.appendChild(dateEl);
+      meta.appendChild(h('span', { class: 'muted ex-date', text: st.date ? '最後練習 ' + st.date : '還沒練過' }));
       card.appendChild(meta);
       if (ex.diagrams && ex.diagrams.length) card.appendChild(h('div', { class: 'dg-row' }, ex.diagrams.map(function (d) { return diagramCard(d, eighth); })));
       const extra = h('div', { class: 'ex-meta' });
@@ -7654,18 +8079,23 @@ window.COURSE = {
       }
       if (ex.ref) extra.appendChild(h('span', null, '參考：', refLink(ex.ref)));
       if (extra.childNodes.length) card.appendChild(extra);
+      const isPass = function (t) { return /^過關(（[^）]*）)?：/.test(t); }, how = (ex.steps || []).filter(function (t) { return !isPass(t); });
+      if (how.length) card.appendChild(h('details', { class: 'ex-steps', open: true }, h('summary', { text: '怎麼練（' + how.length + ' 步）' }), textList(how, true)));
+      (ex.steps || []).filter(isPass).forEach(function (t) { card.appendChild(h('p', { class: 'ex-pass' }, linkify(t))); });
       return card;
     }
-    function quizCard(q, onChange) {
-      const bestEl = h('span', { class: 'muted' });
-      function showBest() {
-        const r = progress.quiz[q.id], f = r && q.secs && r.secs === q.secs && typeof r.fast === 'number';
-        // 最佳題數跟「N 秒內最多幾題」分開算、各寫各的日期（可能是不同兩輪；同一天只寫一次）；日期整段不斷行，手機上不會從「-」拆開
-        const one = f && r.fastDate === r.date, d = function (s) { return nw('（' + s + '）'); };
-        bestEl.textContent = '';
-        add(bestEl, !r ? '還沒做過' : ['最佳 ' + r.best + '／' + r.total, one ? null : d(r.date), f ? [(one ? '、' : '；') + q.secs + ' 秒內最多 ' + r.fast + ' 題', r.fastDate ? d(r.fastDate) : null] : null]);
-      }
-      showBest();
+    // 最佳成績那行：最佳題數跟「N 秒內最多幾題」分開算、各寫各的日期（可能是不同兩輪；同一天只寫一次）；日期整段不斷行，手機上不會從「-」拆開
+    function bestText(q) {
+      const r = progress.quiz[q.id], f = r && q.secs && r.secs === q.secs && typeof r.fast === 'number';
+      const one = f && r.fastDate === r.date, d = function (s) { return nw('（' + s + '）'); };
+      return !r ? '還沒做過' : ['最佳 ' + r.best + '／' + r.total, one ? null : d(r.date), f ? [(one ? '、' : '；') + q.secs + ' 秒內最多 ' + r.fast + ' 題', r.fastDate ? d(r.fastDate) : null] : null];
+    }
+    function quizPassed(id) {
+      const q = QZ[id], r = progress.quiz[id];
+      return !!(q && r) && (q.secs ? r.secs === q.secs && r.fast >= quizNeed(q) : r.best >= quizNeed(q));
+    }
+    function quizCard(id) {
+      const q = QZ[id], bestEl = h('span', { class: 'muted' }, bestText(q));
       const body = h('div', { class: 'quiz-body' });
       const startBtn = h('button', { type: 'button', text: '開始測驗（' + QUIZ_N + ' 題）', onclick: function () {
         startBtn.hidden = true;
@@ -7675,14 +8105,15 @@ window.COURSE = {
           const oldFast = r && r.secs === q.secs && typeof r.fast === 'number' ? r.fast : -1, better = !r || score > r.best, faster = !!q.secs && fast > oldFast;
           if (better || faster) progress.quiz[q.id] = Object.assign({}, r, better ? { best: score, total: QUIZ_N, date: today() } : null, faster ? { fast: fast, secs: q.secs, fastDate: today() } : null);
           saveProgress();
-          showBest();
-          onChange();
+          bestEl.textContent = '';
+          add(bestEl, bestText(q));
+          emit('guitar:progress', { kind: 'quiz', id: q.id });
         });
       } });
       return h('div', { class: 'quiz', 'data-quiz': q.id },
-        h('h4', { text: txt(q.title || q.id) }),
+        h('h4', { text: tabText(q.title || q.id) }),
         h('div', { class: 'ex-meta' }, h('span', { text: QUIZ_DESC[q.type] || q.type }), h('span', { class: 'quiz-pass', text: passText(q) }), bestEl, startBtn),
-        typeof q.hint === 'string' && q.hint ? h('p', { class: 'muted quiz-hint', text: q.hint }) : null,   // 選填：不會找的時候怎麼找（一般字重，不擠在粗體標題裡）
+        typeof q.hint === 'string' && q.hint ? h('p', { class: 'muted quiz-hint' }, linkify(q.hint)) : null,   // 選填：不會找的時候怎麼找（一般字重，不擠在粗體標題裡）
         body);
     }
     function legend(stage) {
@@ -7696,62 +8127,17 @@ window.COURSE = {
         h('span', null, h('i', { style: 'background:' + COLORS.scale.fill }), '音階音'),
         hasAccent ? h('span', null, accentIcon(), '特色音') : null);
     }
-    function renderStage(stage, panel, onChange) {
-      panel.textContent = '';
-      panel.appendChild(h('div', { class: 'st-head' },
-        h('h2', { text: txt(stage.title) }),
-        h('div', { class: 'st-meta', text: (stage.extension ? '延伸 · ' + txt(stage.weeks) + ' 週（不算進核心進度）' : '第 ' + stage.tab + ' 階段 · ' + txt(stage.weeks) + ' 週') })));
-      panel.appendChild(legend(stage));
-      if (stage.why) panel.appendChild(box('為什麼', h('p', { class: 'pre', text: txt(stage.why) })));
-      if (stage.goals && stage.goals.length) panel.appendChild(box('目標', textList(stage.goals)));
-      if ((stage.refs && stage.refs.length) || stage.refsNote) {   // v3：refs 可以是空陣列，只顯示 refsNote
-        const li = function (r) { return h('li', null, refLink(r)); }, SHOW = 4, refs = stage.refs || [];   // 時間碼很多時（tab4 有 28 條）只先列前 4 條，其餘收進「其他」，不然要捲很久才到觀念
-        panel.appendChild(box('參考影片', stage.refsNote ? h('p', { class: 'pre', text: txt(stage.refsNote) }) : null,
-          refs.length ? h('ul', { class: 'refs' }, refs.slice(0, SHOW).map(li)) : null,
-          refs.length > SHOW ? h('details', { class: 'refs-more' }, h('summary', { text: '其他 ' + (refs.length - SHOW) + ' 條時間碼' }), h('ul', { class: 'refs' }, refs.slice(SHOW).map(li))) : null));
-      }
-      if (stage.concepts && stage.concepts.length) {
-        panel.appendChild(box('觀念', stage.concepts.map(function (c) {
-          return h('div', { class: 'concept' },
-            h('h4', { text: txt(c.title) }),
-            c.text ? h('p', { class: 'pre', text: txt(c.text) }) : null,
-            c.diagrams && c.diagrams.length ? h('div', { class: 'dg-row' }, c.diagrams.map(function (d) { return diagramCard(d, false); })) : null);
-        })));
-      }
-      const exById = {}, used = {};
-      (stage.exercises || []).forEach(function (ex) { exById[ex.id] = ex; });
-      (stage.weekPlan || []).forEach(function (w) {
-        panel.appendChild(h('h3', { class: 'week-head' }, '第 ' + txt(w.week) + ' 週 ', h('span', { text: txt(w.focus) })));
-        const ids = (w.exercises || []).slice();
-        (stage.exercises || []).forEach(function (ex) { if (ex.week === w.week && ids.indexOf(ex.id) < 0) ids.push(ex.id); });
-        ids.forEach(function (id) { if (exById[id] && !used[id]) { used[id] = 1; panel.appendChild(exCard(exById[id], onChange)); } });
-      });
-      const rest = (stage.exercises || []).filter(function (ex) { return !used[ex.id]; });
-      if (rest.length) {
-        panel.appendChild(h('h3', { class: 'week-head', text: '其他練習' }));
-        rest.forEach(function (ex) { panel.appendChild(exCard(ex, onChange)); });
-      }
-      if (stage.quizzes && stage.quizzes.length) panel.appendChild(box('測驗', stage.quizzes.map(function (q) { return quizCard(q, onChange); })));
-      if (stage.pass && stage.pass.length) panel.appendChild(box('過關標準', textList(stage.pass)));
-    }
-
-    // ---------- 分頁、課程地圖、每天 30 分鐘 ----------
-    const TAB_NAMES = { 1: '指法庫', 2: '指板地圖', 3: '大調＋自然小調', 4: '三和弦琶音', 5: '五聲音階', 6: '即興應用', 7: '延伸音階', 8: 'Capo移調', 9: '聽音扒譜', 10: '和弦地圖', 11: '樂句練習' };
-    // 分頁列專用的短名（10 個分頁在 375 寬手機排 3 排）；頁內標題、課程地圖照用全名，全名放在按鈕 title
-    const TAB_BAR = { 3: '大小調', 4: '琶音', 6: '即興', 7: '延伸', 8: 'Capo', 9: '扒譜', 11: '樂句' };
-    // 分頁列兩層：分類 → 分頁。要搬分頁、改分類名只改這張表（分類內照表上的順序排）；表上沒列到的分頁自動放進最後一類，不會消失
-    const TAB_GROUPS = [{ name: '入門', tabs: [1, 2, 3] }, { name: '進階', tabs: [4, 5, 6, 7, 11] }, { name: '工具', tabs: [8, 9, 10] }];
-    function groupOf(t) { for (let i = 0; i < TAB_GROUPS.length; i++) if (TAB_GROUPS[i].tabs.indexOf(+t) >= 0) return i; return TAB_GROUPS.length - 1; }
-    const tabOrder = function (t) { const g = groupOf(t), k = TAB_GROUPS[g].tabs.indexOf(+t); return g * 1000 + (k < 0 ? 999 : k); };
-    const groupLast = {};   // 每個分類這次瀏覽最後看的分頁：按分類鈕回到那一頁
-    const TOOL_TABS = [8, 9, 10, 11];   // 工具分頁（頁面有 #tab-N 才加）：不是課程，不進課程地圖、週數、進度
-    const TABS = [1, 2, 3, 4, 5, 6];   // COURSE 有 tab 7 以上（延伸階段）時，init 補進來
+    // 補充測驗（optional，或標題以「（補充）」結尾）跟 optional 題目一樣，不算進過關
+    function quizCounts(q) { return !!q && !q.optional && !/（補充）$/.test(txt(q.title)); }
+    // 過關＝題目全勾＋測驗全過（補充的都不算）；兩項分開顯示
     function stagePct(st) {
-      const exs = (st.exercises || []).filter(function (ex) { return !ex.optional; });   // 補充／延伸題（optional）不算進度
+      const exs = (st.exercises || []).filter(function (ex) { return !ex.optional; }), qs = (st.quizzes || []).filter(quizCounts);
       const done = exs.filter(function (ex) { return progress.ex[ex.id] && progress.ex[ex.id].done; }).length;
-      return { done: done, total: exs.length, pct: exs.length ? Math.round(done * 100 / exs.length) : 0 };
+      const quizDone = qs.filter(function (q) { return quizPassed(q.id); }).length;
+      return { done: done, total: exs.length, pct: exs.length ? Math.round(done * 100 / exs.length) : 0, quizDone: quizDone, quizTotal: qs.length,
+        passed: exs.length > 0 && done === exs.length && quizDone === qs.length };
     }
-    // 課程地圖的總數與建議階段：extension 階段不算核心週數；核心（含 s6）全部 ≥80% 之後才建議延伸
+    // 總週數與建議階段：extension 階段不算核心週數；核心全部 ≥80% 之後才建議延伸
     function mapSummary(stages, pctOf) {
       let core = 0, ext = 0, rec = null;
       stages.forEach(function (st) {
@@ -7762,52 +8148,159 @@ window.COURSE = {
       if (!rec) rec = stages.filter(function (st) { return st.extension && pctOf(st) < 80; })[0] || null;
       return { core: core, ext: ext, rec: rec, text: '共 ' + core + ' 週' + (ext ? '＋延伸 ' + ext + ' 週' : '') };
     }
-    function showTab(n) {
-      n = TABS.indexOf(+n) >= 0 ? +n : 1;
-      document.querySelectorAll('.tab-panel').forEach(function (p) { p.hidden = +p.dataset.tab !== n; });
-      document.querySelectorAll('#tabbar button').forEach(function (b) { b.setAttribute('aria-selected', String(+b.dataset.tab === n)); });
-      // 分類跟著分頁走（課程地圖、記住的上次分頁、頁內互連都經過這裡）：分類鈕換選中、第二排只留這一類的分頁
-      const g = groupOf(n);
-      groupLast[g] = n;
-      document.querySelectorAll('#tabGroups button').forEach(function (b) { b.setAttribute('aria-selected', String(+b.dataset.group === g)); });
-      document.querySelectorAll('#tabbar button').forEach(function (b) { b.hidden = groupOf(b.dataset.tab) !== g; });
-      document.querySelectorAll('.cm-cell').forEach(function (c) { c.classList.toggle('current', +c.dataset.tab === n); });
-      document.body.className = document.body.className.replace(/\btab-\d+\b/g, '').trim() + ' tab-' + n;
-      ui.tab = n;
-      saveUi();
+    // ---------- 課程頁 ----------
+    function details(title) {
+      const el = h('details', { class: 'box cs-more' }, h('summary', { text: title }));
+      for (let i = 1; i < arguments.length; i++) add(el, arguments[i]);
+      return el;
     }
-    function renderMap(stages) {
-      const map = document.getElementById('courseMap');
-      map.textContent = '';
-      const sum = mapSummary(stages, function (st) { return stagePct(st).pct; }), rec = sum.rec;
-      const ctabs = TABS.filter(function (t) { return TOOL_TABS.indexOf(t) < 0; });
-      map.style.setProperty('--cm-n', ctabs.length);
-      map.appendChild(h('button', { type: 'button', class: 'cm-cell', 'data-tab': 1, onclick: function () { showTab(1); } },
-        h('b', { text: '1 ' + TAB_NAMES[1] }), '現有工具'));
-      ctabs.slice(1).forEach(function (t) {
-        const st = stages.filter(function (s) { return +s.tab === t; })[0];
-        const p = st ? stagePct(st) : { done: 0, total: 0, pct: 0 };
-        map.appendChild(h('button', { type: 'button', class: 'cm-cell' + (st && st.extension ? ' ext' : ''), 'data-tab': t, onclick: function () { showTab(t); } },
-          h('b', null, t + ' ' + txt(st && st.short || TAB_NAMES[t]), st && st.extension ? h('span', { class: 'cm-ext', text: '延伸' }) : null),
-          (st ? txt(st.weeks) + ' 週 · ' : '') + p.done + '/' + p.total + ' 題 ' + p.pct + '%',
-          h('div', { class: 'cm-bar' }, h('i', { style: 'width:' + p.pct + '%' })),
-          st && st === rec ? h('span', { class: 'cm-rec', text: '建議目前階段' }) : null));
+    function stageNums(p) {
+      return h('span', { class: 'cs-nums' }, h('span', null, '題目 ', h('b', { text: p.done + '／' + p.total })), ' ', h('span', null, '測驗 ', h('b', { text: p.quizDone + '／' + p.quizTotal })),
+        p.passed ? h('span', { class: 'cs-tag ok', text: '過關' }) : p.total && p.done === p.total ? h('span', { class: 'cs-tag warn', text: '還差測驗' }) : null);
+    }
+    function stageBar(p) { return h('span', { class: 'cs-bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + p.pct + '%' })); }
+    function stageName(st) { return txt(st.short || TAB_NAMES[st.tab] || st.title); }
+    function renderCourse(panel) {
+      // 建議階段＝第一個題目還沒勾完的（跟「今天」挑題的順序一致）
+      const sum = mapSummary(COURSE.stages, function (st) { const p = stagePct(st); return p.done === p.total ? 100 : 0; });
+      const row = function (st) {
+        const p = stagePct(st);
+        return h('a', { class: 'cs-row' + (st === sum.rec ? ' rec' : ''), href: '#course/' + st.tab, 'data-stage': st.id },
+          h('span', { class: 'cs-name' }, h('b', { text: stageName(st) }), ' ', h('span', { class: 'muted', text: txt(st.weeks) + ' 週' }), st === sum.rec ? h('span', { class: 'cs-tag', text: '建議目前階段' }) : null),
+          stageNums(p), stageBar(p));
+      };
+      const core = COURSE.stages.filter(function (st) { return !st.extension; }), ext = COURSE.stages.filter(function (st) { return st.extension; });
+      panel.textContent = '';
+      add(panel, [h('div', { class: 'st-head' }, h('h2', { text: '課程' }), h('div', { class: 'st-meta', text: sum.text })),
+        h('div', { class: 'cs-list' }, core.map(row)),
+        ext.length ? [h('h3', { class: 'week-head' }, '延伸 ', h('span', { text: '不算進核心進度' })), h('div', { class: 'cs-list' }, ext.map(row))] : null,
+        dailyBox(COURSE.daily)]);
+    }
+    function dailyBox(d) {
+      if (!d) return null;
+      const line = function (label, t) { return t ? h('p', { class: 'pre' }, label, linkify(t)) : null; };
+      return details(txt(d.title || '每天 30 分鐘'),
+        h('div', { class: 'daily-blocks' }, (d.blocks || []).map(function (b) {
+          return h('div', { class: 'daily-block' }, h('b', { text: txt(b.min) + ' 分　' + txt(b.title) }), h('div', { class: 'pre' }, linkify(b.text)));
+        })), line('一週節奏：', d.weekRhythm), line('提速規則：', d.bpmRule));
+    }
+    // 學完接哪裡：階段 → 樂句分類（v15_接口.md 的對應表）；s6 接聽音扒譜頁
+    const PHRASE_OF = { s3: ['捶勾弦連奏'], s4: ['掃弦琶音'], s5: ['五聲音階樂句', '推弦＋顫音'] };
+    function nextRows(stage) {
+      const G = window.GuitarPhrase, list = G && G.list ? G.list() : [];
+      const rows = (PHRASE_OF[stage.id] || []).map(function (cat) {
+        const ps = list.filter(function (p) { return p.cat === cat; });
+        return ['#phrase' + (ps.length ? '/' + ps[0].id : ''), '樂句：' + cat.replace('捶', '搥'), ps.length ? ps.length + ' 句' : ''];
       });
-      map.appendChild(h('div', { class: 'cm-total', text: sum.text + (rec ? '　建議目前階段：' + txt(rec.short || rec.title)
-        : (stages.length ? (sum.ext ? '　核心與延伸階段都已完成 80% 以上' : '　五個階段都已完成 80% 以上') : '')) }));
-      document.querySelectorAll('.cm-cell').forEach(function (c) { c.classList.toggle('current', +c.dataset.tab === (ui.tab || 1)); });
+      if (stage.id === 's6') rows.push(['listen.html', '聽音扒譜', '找一段喜歡的旋律，抓出來照著彈']);
+      const next = COURSE.stages[COURSE.stages.indexOf(stage) + 1];
+      if (next) rows.push(['#course/' + next.tab, '下一階段：' + stageName(next), next.extension ? '延伸' : '']);
+      return rows.map(function (r) { return h('a', { class: 'ex-row', href: r[0] }, h('span', { class: 'ex-rt', text: r[1] }), r[2] ? h('span', { class: 'ex-rm', text: r[2] }) : null); });
     }
-    function renderDaily(d) {
-      const el = document.getElementById('dailyBox');
-      el.textContent = '';
-      if (!d) { el.hidden = true; return; }
-      const blocks = d.blocks || [];
-      el.appendChild(h('summary', { text: txt(d.title || '每天 30 分鐘') + '：' + blocks.map(function (b) { return txt(b.min) + ' 分 ' + txt(b.title); }).join(' · ') }));
-      el.appendChild(h('div', { class: 'daily-blocks' }, blocks.map(function (b) {
-        return h('div', { class: 'daily-block' }, h('b', { text: txt(b.min) + ' 分　' + txt(b.title) }), h('div', { class: 'pre', style: 'white-space:pre-line', text: txt(b.text) }));
-      })));
-      if (d.weekRhythm) el.appendChild(h('p', { style: 'white-space:pre-line', text: '一週節奏：' + txt(d.weekRhythm) }));
-      if (d.bpmRule) el.appendChild(h('p', { style: 'white-space:pre-line', text: '提速規則：' + txt(d.bpmRule) }));
+    function exRow(id) {
+      const ex = EX[id], r = progress.ex[id] || {}, b = ex.bpm;
+      return h('a', { class: 'ex-row' + (r.done ? ' done' : ''), href: '#practice/' + id, 'data-row': id },
+        h('span', { class: 'ex-rt', text: tabText(ex.title) }),
+        h('span', { class: 'ex-rm' }, h('span', { class: 'ex-st', text: r.done ? '✓ 完成' : '未完成' }),
+          b ? h('span', { text: '目標 ' + txt(b.target || b.start) + '／目前 ' + (r.bpm || '—') + ' BPM' }) : r.bpm ? h('span', { text: '目前 ' + r.bpm + ' BPM' }) : null,
+          h('span', { text: r.date ? '最後練習 ' + r.date : '還沒練過' })));
+    }
+    function quizRow(q) {
+      const ok = quizPassed(q.id);
+      return h('a', { class: 'ex-row' + (ok ? ' done' : ''), href: '#quiz/' + q.id, 'data-row': q.id },
+        h('span', { class: 'ex-rt', text: tabText(q.title || q.id) }),
+        h('span', { class: 'ex-rm' }, h('span', { class: 'ex-st', text: ok ? '✓ 過關' : '還沒過' }), quizCounts(q) ? null : h('span', { text: '補充' }), h('span', null, bestText(q)), h('span', { text: passText(q) })));
+    }
+    function renderStage(stage, panel) {
+      const open = Array.from(panel.querySelectorAll('details'), function (d) { return d.open; });   // 從題目回來：原本打開的維持打開，捲動位置才對得上
+      const p = stagePct(stage), nth = COURSE.stages.indexOf(stage) + 1, refs = stage.refs || [];
+      panel.textContent = '';
+      panel.appendChild(h('div', { class: 'st-head' }, h('a', { class: 'st-back', href: '#course', text: '‹ 課程' }),
+        h('h2', { text: tabText(stage.title).replace(/^\d+ /, '') }),   // 標題開頭的數字是舊分頁編號
+        h('div', { class: 'st-meta', text: (stage.extension ? '延伸 · ' + txt(stage.weeks) + ' 週（不算進核心進度）' : '第 ' + nth + ' 階段 · ' + txt(stage.weeks) + ' 週') }),
+        stageNums(p), stageBar(p)));
+      weeksOf(stage).forEach(function (w) {
+        add(panel, [h('h3', { class: 'week-head' }, w.week ? ['第 ' + txt(w.week) + ' 週 ', h('span', { text: tabText(w.focus) })] : '其他練習'), h('div', { class: 'ex-list' }, w.ids.map(exRow))]);
+      });
+      if (stage.quizzes && stage.quizzes.length) add(panel, [h('h3', { class: 'week-head', text: '測驗' }), h('div', { class: 'ex-list' }, stage.quizzes.map(quizRow))]);
+      if (stage.pass && stage.pass.length) panel.appendChild(box('過關標準', textList(stage.pass)));
+      const next = nextRows(stage);
+      if (next.length) add(panel, [h('h3', { class: 'week-head', text: '學完接哪裡' }), h('div', { class: 'ex-list' }, next)]);
+      if (stage.concepts && stage.concepts.length) {
+        panel.appendChild(details('觀念（' + stage.concepts.length + '）', legend(stage), stage.concepts.map(function (c) {
+          return h('div', { class: 'concept' },
+            h('h4', { text: tabText(c.title) }),
+            c.text ? h('p', { class: 'pre' }, linkify(c.text)) : null,
+            c.diagrams && c.diagrams.length ? h('div', { class: 'dg-row' }, c.diagrams.map(function (d) { return diagramCard(d, false); })) : null);
+        })));
+      }
+      if (refs.length || stage.refsNote) {
+        panel.appendChild(details('參考影片' + (refs.length ? '（' + refs.length + '）' : ''), stage.refsNote ? h('p', { class: 'pre' }, linkify(stage.refsNote)) : null,
+          refs.length ? h('ul', { class: 'refs' }, refs.map(function (r) { return h('li', null, refLink(r)); })) : null));
+      }
+      if (stage.why || (stage.goals && stage.goals.length)) {
+        panel.appendChild(details('為什麼與目標', stage.why ? [h('h4', { text: '為什麼' }), h('p', { class: 'pre' }, linkify(stage.why))] : null,
+          stage.goals && stage.goals.length ? [h('h4', { text: '目標' }), textList(stage.goals)] : null));
+      }
+      panel.querySelectorAll('details').forEach(function (d, i) { d.open = !!open[i]; });
+    }
+
+    // ---------- 路由（對照表見 v15_接口.md） ----------
+    const VIEW = { today: 'v-today', practice: 'v-practice', quiz: 'v-practice', course: 'v-course', phrase: 'tab-11', tools: 'v-tools' };
+    let cur = null;           // { name, arg, key }
+    const scrolls = {};       // 每個路由離開時捲到哪
+    try { history.scrollRestoration = 'manual'; } catch (e) { }
+    function stageOfTab(t) { return COURSE.stages.filter(function (s) { return String(s.tab) === t; })[0]; }
+    function parseRoute(hash) {
+      const m = /^#?([a-z]+)(?:\/(.+))?$/.exec(hash) || [], name = m[1];
+      let arg = m[2] || null;
+      try { arg = arg && decodeURIComponent(arg); } catch (e) { }
+      const ok = name === 'today' || name === 'tools' ? !arg : name === 'phrase' ? true
+        : name === 'practice' ? !!EX[arg] || arg === 'warmup' || arg === 'review'   // 後兩個是文字項目，today.js 畫
+          : name === 'quiz' ? !!QZ[arg] : name === 'course' ? !arg || !!stageOfTab(arg) : name === 'tool' ? arg === '1' || arg === '8' : false;
+      return ok ? { name: name, arg: arg, key: name + (arg ? '/' + arg : '') } : { name: 'today', arg: null, key: 'today' };
+    }
+    function applyRoute() {
+      const r = parseRoute(location.hash), from = cur;
+      if (r.key === 'today' && location.hash && location.hash !== '#today') history.replaceState(history.state, '', '#today');   // 不認得的網址
+      if (from && from.key === r.key) return;
+      // 歷史紀錄裡走過的（上一頁／下一頁），或從題目、子頁回到清單：回到原來的位置；其他一律從頂端開始
+      const back = !!(history.state && history.state.seen) || !!(from && from.arg && (!r.arg || (r.name === 'course' && from.name !== 'course')));
+      if (from) scrolls[from.key] = window.scrollY;
+      if (Metro.on) Metro.toggle(false);
+      Prog.stop(); Player.stop();
+      if (window.GuitarPhrase && window.GuitarPhrase.stop) window.GuitarPhrase.stop();
+      quizState.current = null;
+      diagrams.length = 0;
+      cur = r;
+      dockBar(null);
+      const view = document.getElementById(r.name === 'tool' || (r.name === 'course' && r.arg) ? 'tab-' + r.arg : VIEW[r.name]);
+      document.querySelectorAll('.tab-panel').forEach(function (p) { p.hidden = p !== view; });
+      if (r.name === 'course') {
+        try { if (r.arg) renderStage(stageOfTab(r.arg), view); else renderCourse(view); }
+        catch (e) { console.error('[COURSE] ' + r.key + ' 渲染失敗：' + e.message); view.appendChild(h('div', { class: 'dg-err', text: '這一頁渲染失敗：' + e.message })); }
+      }
+      emit('guitar:route', { name: r.name, arg: r.arg });
+      if (cur !== r) return;   // 有人在事件裡又換頁了
+      window.scrollTo(0, back && scrolls[r.key] || 0);
+      history.replaceState(Object.assign({}, history.state, { seen: 1 }), '');
+      const a = document.activeElement;   // 焦點留在已經藏起來的頁：移到新的一頁，鍵盤才接得下去
+      if (from && view && (!a || a === document.body || !a.getClientRects().length)) { view.tabIndex = -1; view.focus({ preventScroll: true }); }
+    }
+    function go(route) {
+      if (parseRoute(route).key === (cur && cur.key)) return;
+      history.pushState(null, '', '#' + route);
+      applyRoute();
+    }
+    function showTab(n) { n = +n; go(n === 1 || n === 8 ? 'tool/' + n : n === 11 ? 'phrase' : n >= 2 && n <= 7 ? 'course/' + n : 'tools'); }   // 舊測試用的分頁編號
+    // 共用節拍器列只有一份：給 parent 就搬過去；null 搬回原位（階段頁才顯示）
+    let barHome = null;
+    function dockBar(parent) {
+      const sb = document.getElementById('sharedBar');
+      if (!barHome) { barHome = document.createComment('sharedBar'); sb.before(barHome); }
+      if (parent) parent.appendChild(sb); else barHome.after(sb);
+      sb.classList.toggle('docked', !!parent);
+      sb.hidden = !parent && !(cur && cur.name === 'course' && cur.arg);
     }
 
     // ---------- 匯出給驗證員：每張圖的計算結果 ----------
@@ -7831,7 +8324,10 @@ window.COURSE = {
     window.playProgression = function (chords, bars, bpm) { if (bpm) Metro.setBpm(bpm); return Prog.start(chords, bars || 1, null); };
     window.stopProgression = function () { Prog.stop(); };
     window.GuitarEngine = { theory: T, clock: Clock, metro: Metro, prog: Prog, player: Player, quiz: quizState, progress: progress, ui: ui, showTab: showTab, setLabelMode: setLabelMode,
-      board: { draw: drawBoard, dot: drawDot } };   // v13 樂句練習借用指板畫法
+      board: { draw: drawBoard, dot: drawDot },   // 樂句練習借用指板畫法
+      course: COURSE, order: order, exOf: function (id) { return EX[id]; }, quizOf: function (id) { return QZ[id]; }, stageOf: function (id) { return STAGE[id]; },
+      go: go, route: function () { return cur && { name: cur.name, arg: cur.arg }; }, dockBar: dockBar,
+      exCard: exCard, quizCard: quizCard, record: record, quizPassed: quizPassed, quizCounts: quizCounts, stagePct: stagePct, linkify: linkify };
 
     // ---------- 開機 ----------
     function init() {
@@ -7857,45 +8353,13 @@ window.COURSE = {
       ui.label = ['degree', 'name', 'solfege'].indexOf(ui.label) >= 0 ? ui.label : 'degree';
       document.querySelectorAll('#labelSeg button').forEach(function (b) { b.classList.toggle('active', b.dataset.mode === ui.label); });
 
-      // 分頁列
-      const C = window.COURSE;
-      const stages = (C && Array.isArray(C.stages)) ? C.stages : [];
-      const bar = document.getElementById('tabbar');
-      stages.forEach(function (s) { const t = +s.tab; if (t > 6 && Math.floor(t) === t && TABS.indexOf(t) < 0) TABS.push(t); });
-      TABS.sort(function (a, b) { return a - b; });
-      TOOL_TABS.forEach(function (t) { if (document.getElementById('tab-' + t) && TABS.indexOf(t) < 0) TABS.push(t); });
-      TABS.forEach(function (t) {   // tab 7 以上沒有現成的 section：接在最後一個分頁後面
-        if (document.getElementById('tab-' + t)) return;
-        const all = document.querySelectorAll('.tab-panel');
-        all[all.length - 1].after(h('section', { class: 'tab-panel course-panel', id: 'tab-' + t, role: 'tabpanel', 'data-tab': t, hidden: true }));
-      });
-      const gbar = h('div', { class: 'tabgroups', id: 'tabGroups', role: 'tablist', 'aria-label': '分類' });
-      TAB_GROUPS.forEach(function (g, i) {
-        const ts = TABS.filter(function (t) { return groupOf(t) === i; }).sort(function (a, b) { return tabOrder(a) - tabOrder(b); });
-        if (ts.length) gbar.appendChild(h('button', { type: 'button', role: 'tab', 'data-group': i, 'aria-controls': 'tabbar', onclick: function () { showTab(groupLast[i] || ts[0]); } }, g.name));
-      });
-      bar.before(gbar);
-      TABS.slice().sort(function (a, b) { return tabOrder(a) - tabOrder(b); }).forEach(function (t) {
-        const st = stages.filter(function (s) { return +s.tab === t; })[0];
-        const full = txt(st && st.short || TAB_NAMES[t]);
-        bar.appendChild(h('button', { type: 'button', role: 'tab', 'data-tab': t, title: TAB_BAR[t] ? full : null, onclick: function () { showTab(t); } }, t + ' ' + (TAB_BAR[t] || full)));
-      });
-      const errs = validateCourse(C);
+      const errs = validateCourse(window.COURSE);
       errs.forEach(function (e) { console.error('[COURSE] ' + e); });
       if (errs.length) alerts.push('課程資料有 ' + errs.length + ' 個問題：\n' + errs.join('\n'));
-      function onChange() { renderMap(stages); }
-      TABS.slice(1).forEach(function (t) {
-        if (TOOL_TABS.indexOf(t) >= 0) return;
-        const panel = document.getElementById('tab-' + t), st = stages.filter(function (s) { return +s.tab === t; })[0];
-        if (!st) { panel.textContent = ''; panel.appendChild(h('div', { class: 'box', text: '這個階段的課程內容還沒載入。' })); return; }
-        try { renderStage(st, panel, onChange); }
-        catch (e) { console.error('[COURSE ' + st.id + '] 渲染失敗：' + e.message); panel.appendChild(h('div', { class: 'dg-err', text: '這個階段渲染失敗：' + e.message })); }
-      });
-      renderDaily(C && C.daily);
-      renderMap(stages);
       const alertEl = document.getElementById('engineAlert');
       if (alerts.length) { alertEl.textContent = alerts.join('\n\n'); alertEl.hidden = false; }
-      showTab(ui.tab || 1);
+      window.addEventListener('hashchange', applyRoute);
+      setTimeout(applyRoute, 0);   // 等其他檔的 DOMContentLoaded 都跑完，才發第一次 guitar:route
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   })();
@@ -8419,7 +8883,7 @@ window.COURSE = {
   </script>
 
   <script>
-  // ==================== v13 樂句練習（tab-11）====================
+  // ==================== v13 樂句練習（tab-11；v15 改兩層：清單 → 單句練習頁）====================
   // 資料（PHRASES）＋檢查（check）＋六線譜／指板／播放。資料和檢查是純函式，node 也載得動（測試用 vm 跑同一份檔）。
   // 指板沿用引擎的 drawBoard／drawDot（GuitarEngine.board）；六線譜記法沿用聽音扒譜頁（5h7、7b9、r7、7~、/9）。
   (function (G) {
@@ -8450,8 +8914,8 @@ window.COURSE = {
       { id: 'sw2', cat: '掃弦琶音', title: 'C 三弦掃弦', key: 'C 大調', harm: { chord: 'C', tones: ['C', 'E', 'G'] }, pos: '8 格把位（8–9 格）', bpm: [60, 110],
         tip: '2、1 弦都在 8 格，用食指滾按（指腹壓 2 弦→滾到指尖壓 1 弦）；注意滾過去時 2 弦要悶掉，不能跟 1 弦一起響。',
         rows: at0(rep(7, C3), '8 格把位', '↓').concat([[1, 8, '4', 1, 'v', '↓']]) },
-      { id: 'sw3', cat: '掃弦琶音', title: 'Am 五弦掃弦（頂端捶勾）', key: 'A 小調', harm: { chord: 'Am', tones: ['A', 'C', 'E'] }, pos: '8 格把位（8–12 格）', bpm: [40, 80],
-        tip: '5 弦一路下撥到 1 弦，頂端 8 捶 12、12 勾 8 不撥，再一路上撥回 5 弦；注意食指從 3 弦 9 格移到 1 弦 8 格要快，撥片是「推過去」不是一下一下撥。',
+      { id: 'sw3', cat: '掃弦琶音', title: 'Am 五弦掃弦（頂端搥勾）', key: 'A 小調', harm: { chord: 'Am', tones: ['A', 'C', 'E'] }, pos: '8 格把位（8–12 格）', bpm: [40, 80],
+        tip: '5 弦一路下撥到 1 弦，頂端 8 搥 12、12 勾 8 不撥，再一路上撥回 5 弦；注意食指從 3 弦 9 格移到 1 弦 8 格要快，撥片是「推過去」不是一下一下撥。',
         rows: at0(rep(3, AM5), '8 格把位').concat([[5, 12, '16t', 4, '', '↓'],[4, 10, '16t', 2, '', '↓'], [3, 9, '16t', 1, '', '↓'], [2, 10, '16t', 2, '', '↓'], [1, 8, '16t', 1, '', '↓'], [1, 12, '16t+4', 4, 'hv', '']]) },
 
       { id: 'pt1', cat: '五聲音階樂句', title: 'Box 1 八分音符下行', key: 'A 小調', harm: { scale: 'minorPent', root: 'A' }, pos: 'Box 1（5–8 格）', bpm: [70, 120],
@@ -8459,12 +8923,12 @@ window.COURSE = {
         rows: [[2, 8, '8', 4, '', '', 'Box 1'], [2, 5, '8', 1, ''], [3, 7, '8', 3, ''], [3, 5, '8', 1, ''], [4, 7, '8', 3, ''], [3, 5, '8', 1, ''], [3, 7, '8', 3, ''], [2, 5, '8', 1, ''],
           [2, 8, '4', 4, ''], [2, 5, '8', 1, ''], [3, 7, '8', 3, ''], [4, 7, '2', 3, 'v']] },
       { id: 'pt2', cat: '五聲音階樂句', title: 'Box 1 十六分勾弦', key: 'A 小調', harm: { scale: 'minorPent', root: 'A' }, pos: 'Box 1（5–8 格）', bpm: [60, 100],
-        tip: '練 8 勾 5、7 勾 5 的十六分音符，再用捶弦爬回來；注意勾弦時手指往地板方向帶一下，勾出來的音要跟撥的一樣大聲。',
+        tip: '練 8 勾 5、7 勾 5 的十六分音符，再用搥弦爬回來；注意勾弦時手指往地板方向帶一下，勾出來的音要跟撥的一樣大聲。',
         rows: [].concat(at0(rep(2, [[1, 8, '16', 4, ''], [1, 5, '16', 1, 'p'], [2, 8, '16', 4, ''], [2, 5, '16', 1, '']]), 'Box 1'),
           rep(2,[[3, 7, '16', 3, ''], [3, 5, '16', 1, 'p'], [4, 7, '16', 3, ''], [4, 5, '16', 1, '']]),
           [[4, 5, '16', 1, ''], [4, 7, '16', 3, 'h'], [3, 5, '16', 1, ''], [3, 7, '16', 3, 'h'], [2, 5, '8', 1, ''], [3, 7, '8', 3, ''], [4, 7, '2', 3, 'v']]) },
       { id: 'pt3', cat: '五聲音階樂句', title: 'Box 1 滑到 Box 2', key: 'A 小調', harm: { scale: 'minorPent', root: 'A' }, pos: 'Box 1（5–8 格）→ Box 2（7–10 格）', bpm: [60, 100],
-        tip: '3 弦 7 格滑到 9 格，從 Box 1 換到 Box 2，在 Box 2 裡捶勾再下行回 A；注意滑的時候手指壓力不放，到 Box 2 後食指守 7 格、小指管 10 格。',
+        tip: '3 弦 7 格滑到 9 格，從 Box 1 換到 Box 2，在 Box 2 裡搥勾再下行回 A；注意滑的時候手指壓力不放，到 Box 2 後食指守 7 格、小指管 10 格。',
         rows: [[3, 5, '8', 1, '', '', 'Box 1'], [3, 7, '16', 3, ''], [3, 9, '16', 3, 's', '', 'Box 2'], [2, 8, '8', 2, ''], [2, 10, '8', 4, ''],
           [1, 8, '16', 2, ''], [1, 10, '16', 4, 'h'], [1, 8, '16', 2, 'p'], [2, 10, '16', 4, ''], [2, 8, '8', 2, ''], [3, 9, '8', 3, ''],
           [3, 9, '16', 3, ''], [3, 7, '16', 1, 'p'], [4, 10, '8', 4, ''], [4, 7, '2.', 1, 'v']] },
@@ -8482,19 +8946,19 @@ window.COURSE = {
         rows: [[1, 5, '8', 1, '', '', 'Box 1'], [2, 8, '4', 3, 'b2'], [2, 8, '8', 3, 'r'], [2, 5, '8', 1, ''], [3, 7, '8', 3, ''], [3, 7, '4', 3, 'b2'],
           [3, 7, '8', 3, 'r'], [3, 5, '8', 1, 'p'], [2, 8, '2.', 3, 'b2v']] },
 
-      { id: 'lg1', cat: '捶勾弦連奏', title: '單弦三音捶勾循環', key: 'A 小調', harm: { scale: 'naturalMinor', root: 'A' }, pos: '5 格把位（5–9 格）', bpm: [60, 110],
-        tip: '3 弦 5–7–9 格只撥第一個音，其餘全靠捶勾連下去；注意捶要從上往下敲準格子、勾要往下帶，三個音音量一樣。',
+      { id: 'lg1', cat: '捶勾弦連奏', title: '單弦三音搥勾循環', key: 'A 小調', harm: { scale: 'naturalMinor', root: 'A' }, pos: '5 格把位（5–9 格）', bpm: [60, 110],
+        tip: '3 弦 5–7–9 格只撥第一個音，其餘全靠搥勾連下去；注意搥要從上往下敲準格子、勾要往下帶，三個音音量一樣。',
         rows: [[3, 5, '8t', 1, '', '', '5 格把位'], [3, 7, '8t', 3, 'h'], [3, 9, '8t', 4, 'h'], [3, 7, '8t', 3, 'p'], [3, 5, '8t', 1, 'p'], [3, 7, '8t', 3, 'h'], [3, 9, '8t', 4, 'h'], [3, 7, '8t', 3, 'p'],
           [3, 5, '8t', 1, 'p'], [3, 7, '8t', 3, 'h'], [3, 9, '8t', 4, 'h'], [3, 7, '8t', 3, 'p'],
           [4, 9, '8t', 4, ''], [4, 7, '8t', 3, 'p'], [4, 5, '8t', 1, 'p'], [4, 7, '2.', 3, 'hv']] },
       { id: 'lg2', cat: '捶勾弦連奏', title: '兩弦一弦三音', key: 'A 小調', harm: { scale: 'naturalMinor', root: 'A' }, pos: '5 格把位（5–8 格）', bpm: [60, 110],
-        tip: '1、2 弦一弦三音先勾弦下行、再捶弦上行；四根手指各管一格（5 食指、6 中指、7 無名指、8 小指），手掌不要跟著動。',
+        tip: '1、2 弦一弦三音先勾弦下行、再搥弦上行；四根手指各管一格（5 食指、6 中指、7 無名指、8 小指），手掌不要跟著動。',
         rows: [[1, 8, '8t', 4, '', '', '5 格把位'], [1, 7, '8t', 3, 'p'], [1, 5, '8t', 1, 'p'], [2, 8, '8t', 4, ''], [2, 6, '8t', 2, 'p'], [2, 5, '8t', 1, 'p'],
           [1, 8, '8t', 4, ''], [1, 7, '8t', 3, 'p'], [1, 5, '8t', 1, 'p'], [2, 8, '8t', 4, ''], [2, 6, '8t', 2, 'p'], [2, 5, '8t', 1, 'p'],
           [2, 5, '8t', 1, ''], [2, 6, '8t', 2, 'h'], [2, 8, '8t', 4, 'h'], [1, 5, '8t', 1, ''], [1, 7, '8t', 3, 'h'], [1, 8, '8t', 4, 'h'],
           [1, 7, '8', 3, 'p'], [1, 5, '4.', 1, 'pv']] },
       { id: 'lg3', cat: '捶勾弦連奏', title: '四弦一弦三音上下行', key: 'A 小調', harm: { scale: 'naturalMinor', root: 'A' }, pos: '3 弦 5 格把位 → 2 弦 6 格 → 1 弦 7 格（各移一格）', bpm: [40, 80],
-        tip: '4 弦到 1 弦每弦三音，每條弦只撥第一個音、其他捶勾；注意 3 弦在 5 格把位，到 2 弦整隻手往琴身移一格（食指 6 格），到 1 弦再移一格（食指 7 格，1-2-4 指）；下行回 2 弦、3 弦各移回一格。',
+        tip: '4 弦到 1 弦每弦三音，每條弦只撥第一個音、其他搥勾；注意 3 弦在 5 格把位，到 2 弦整隻手往琴身移一格（食指 6 格），到 1 弦再移一格（食指 7 格，1-2-4 指）；下行回 2 弦、3 弦各移回一格。',
         rows: [[4, 5, '16t', 1, '', '', '5 格把位'], [4, 7, '16t', 3, 'h'], [4, 9, '16t', 4, 'h'], [3, 5, '16t', 1, ''], [3, 7, '16t', 3, 'h'], [3, 9, '16t', 4, 'h'],
           [2, 6, '16t', 1, '', '', '6 格把位'], [2, 8, '16t', 3, 'h'], [2, 10, '16t', 4, 'h'], [1, 7, '16t', 1, '', '', '7 格把位'], [1, 8, '16t', 2, 'h'], [1, 10, '16t', 4, 'h'],
           [1, 8, '16t', 2, 'p'], [1, 7, '16t', 1, 'p'], [2, 10, '16t', 4, '', '', '6 格把位'], [2, 8, '16t', 3, 'p'], [2, 6, '16t', 1, 'p'], [3, 9, '16t', 4, '', '', '5 格把位'],
@@ -8638,106 +9102,181 @@ window.COURSE = {
     if (typeof document === 'undefined') return;
 
     // ==================== 畫面 ====================
+    // #phrase＝12 句清單；#phrase/<id>＝單句練習頁（聽 guitar:route 換層）
     const VOL = 'gtListen:vol';   // 全站共用音量（聽音扒譜、和弦地圖同一份）
-    const st = { p: null, vol: 100, mute: false, play: null, log: [] };
+    const LOG = 'guitar_phrase_v1';   // 練習紀錄 {v:1, ph:{<id>:{date,bpm,done}}}
+    const st = { p: null, cur: 0, vol: 100, mute: false, play: null, log: [], xs: [] };
     try { const o = JSON.parse(localStorage.getItem(VOL) || 'null'); if (o) { st.vol = Math.max(0, Math.min(100, Math.round(+o.v >= 0 ? +o.v : 100))); st.mute = !!o.m; } } catch (e) { }
     API.state = st;
     function $(id) { return document.getElementById(id); }
+    function put(id, s) { const e = $(id); if (e.textContent !== s) e.textContent = s; }
     function el(tag, props, kids) {
       const e = document.createElement(tag);
       for (const k in props || {}) { const v = props[k]; if (v === null || v === undefined || v === false) continue; if (k === 'text') e.textContent = v; else if (k === 'class') e.className = v; else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v); }
       (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
       return e;
     }
+    function find(id) { return PHRASES.filter(function (x) { return x.id === id; })[0]; }
     const FG = ['空弦', '食指', '中指', '無名指', '小指'];
-    const ARTZH = { h: '捶弦', p: '勾弦', s: '滑音', r: '放回' };
+    const ARTZH = { h: '搥弦', p: '勾弦', s: '滑音', r: '放回' };
+    // 譜上的記號；圖例只列這 12 句真的有用到的
+    const MARKS = [['h', 'H', '搥弦'], ['p', 'P', '勾弦'], ['b', '↗', '推弦'], ['r', '↘', '放回'], ['s', '/', '滑音'], ['v', '～', '顫音']];
+    function glyph(tok) { return tok.replace(/[hpbr~]/g, function (c) { return { h: 'H', p: 'P', b: '↗', r: '↘', '~': '～' }[c]; }); }
     function techZh(n) {
       const o = [];
       if (ARTZH[n.art]) o.push(ARTZH[n.art]);
       if (n.bend) o.push('推' + (n.bend === 1 ? '半音' : n.bend === 2 ? '全音' : n.bend + ' 個半音'));
+      if (n.pk) o.push(n.pk === '↓' ? '下撥' : '上撥');
       if (n.vib) o.push('顫音');
-      return o.join('、');
+      return o.join('、') || '撥弦';
     }
+    function noteName(m) { return NAMES[m % 12] + (Math.floor(m / 12) - 1); }
+    function mmss(s) { s = Math.floor(s + 1e-6); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+
+    // ---------- 練習紀錄 ----------
+    function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function phLog() { try { const o = JSON.parse(localStorage.getItem(LOG) || 'null'); if (o && o.ph && typeof o.ph === 'object') return o.ph; } catch (e) { } return {}; }
+    function mark(id, patch) {   // 日期沒給就記今天（取消完成除外）
+      if (!find(id)) return;
+      const ph = phLog();
+      ph[id] = Object.assign({}, ph[id], patch && patch.done === false ? null : { date: today() }, patch);
+      try { localStorage.setItem(LOG, JSON.stringify({ v: 1, ph: ph })); } catch (e) { }
+      document.dispatchEvent(new CustomEvent('guitar:progress'));
+    }
+    function practiced(p, bpm) { const r = phLog()[p.id]; if (!r || r.date !== today() || r.bpm !== bpm) mark(p.id, { bpm: bpm }); }   // 完整彈過一次才記
 
     function build() {
       const root = $('phLab');
       if (!root || root.dataset.built) return;
       root.dataset.built = '1';
-      const list = el('nav', { class: 'ph-list', 'aria-label': '樂句清單' });
-      const cats = [];
-      PHRASES.forEach(function (p) { if (cats.indexOf(p.cat) < 0) cats.push(p.cat); });
-      cats.forEach(function (c) {
-        list.appendChild(el('div', { class: 'ph-cat' }, [el('b', { text: c }), el('div', { class: 'ph-items' }, PHRASES.filter(function (p) { return p.cat === c; }).map(function (p, k) {
-          return el('button', { type: 'button', class: 'ph-item', 'data-id': p.id, title: p.title, onclick: function () { select(p.id); } }, [el('span', { class: 'ph-lv', text: '易中難'.charAt(k) || '' }), p.title]);
-        }))]));
-      });
-      const ctrl = el('div', { class: 'ph-ctrl' }, [
-        el('button', { type: 'button', id: 'phPlay', class: 'ph-play', text: '▶ 播放', onclick: toggle }),
-        el('label', { class: 'ph-f' }, ['BPM ', el('input', { type: 'number', id: 'phBpm', min: 30, max: 240, step: 1, value: 60, inputmode: 'numeric' })]),
-        el('label', { class: 'ph-f' }, [el('input', { type: 'checkbox', id: 'phLoop', checked: true }), '循環']),
-        el('label', { class: 'ph-f' }, [el('input', { type: 'checkbox', id: 'phCount', checked: true }), '預備拍']),
-        el('span', { class: 'ph-vol' }, [el('button', { type: 'button', id: 'phMute', 'aria-label': '靜音', 'aria-pressed': 'false', onclick: function () { st.mute = !st.mute; volSave(); } }),
-          el('input', { type: 'range', id: 'phVol', min: 0, max: 100, step: 1, 'aria-label': '音量', oninput: function (e) { st.vol = +e.target.value; st.mute = false; volSave(); } }),
-          el('span', { id: 'phVolV', class: 'ph-volv' })])
-      ]);
-      const acc = el('div', { class: 'ph-acc' }, [
-        el('label', { class: 'ph-f' }, [el('input', { type: 'checkbox', id: 'phAccel' }), el('b', { text: '自動漸進加速' })]),
-        el('label', { class: 'ph-f' }, ['起始 ', el('input', { type: 'number', id: 'phStart', min: 30, max: 240, step: 1, inputmode: 'numeric' })]),
-        el('label', { class: 'ph-f' }, ['目標 ', el('input', { type: 'number', id: 'phTarget', min: 30, max: 240, step: 1, inputmode: 'numeric' })]),
-        el('label', { class: 'ph-f' }, ['每 ', el('input', { type: 'number', id: 'phEvery', min: 1, max: 20, step: 1, value: 2, inputmode: 'numeric' }), ' 次']),
-        el('label', { class: 'ph-f' }, ['加 ', el('input', { type: 'number', id: 'phStep', min: 1, max: 40, step: 1, value: 5, inputmode: 'numeric' }), ' BPM'])
-      ]);
-      const main = el('div', { class: 'ph-main' }, [
-        el('div', { class: 'ph-head' }, [el('h3', { id: 'phTitle' }), el('div', { class: 'ph-meta', id: 'phMeta' }), el('p', { class: 'ph-tip', id: 'phTip' })]),
-        ctrl, acc,
-        el('div', { class: 'ph-status', id: 'phStatus', role: 'status', 'aria-live': 'polite' }),
-        el('div', { class: 'ph-tab', id: 'phTab', tabindex: '0', 'aria-label': '六線譜（可左右捲動）' }),
-        el('div', { class: 'ph-legend', text: '數字＝格數　h 捶　p 勾　/ \\ 滑　7b9 推到 9 格的音　r 放回　~ 顫音　指：1 食指 2 中指 3 無名指 4 小指　拍：4 四分　8 八分　16 十六分　8t 八分三連音　16t 十六分六連音' }),
-        el('div', { class: 'ph-now', id: 'phNow' }),
-        el('div', { class: 'ph-board', id: 'phBoard' })
-      ]);
-      root.appendChild(el('div', { class: 'ph' }, [list, main]));
-      $('phAccel').addEventListener('change', syncAccel);
-      $('phLoop').addEventListener('change', syncAccel);
-      ['phBpm', 'phStart', 'phTarget', 'phEvery', 'phStep'].forEach(function (id) { $(id).addEventListener('change', function () { clampAll(); status(); }); });
+      const chk = function (id, on) { return el('input', { type: 'checkbox', id: id, checked: on }); };
+      const numIn = function (id, lo, hi, v) { return el('input', { type: 'number', id: id, min: lo, max: hi, step: 1, value: v, inputmode: 'numeric' }); };
+      const cell = function (zh, id) { return el('div', null, [el('small', { text: zh }), el('b', { id: id })]); };
+      const used = {};
+      PHRASES.forEach(function (p) { notesOf(p).forEach(function (n) { used[n.art] = 1; if (n.bend) used.b = 1; if (n.vib) used.v = 1; }); });
+
+      root.appendChild(el('nav', { id: 'phList', class: 'ph-list', 'aria-label': '樂句清單' }));
+      root.appendChild(el('div', { id: 'phOne', class: 'ph-one', hidden: true }, [
+        el('div', { class: 'ph-head' }, [el('a', { class: 'ph-back', href: '#phrase', text: '← 樂句' }), el('h2', { id: 'phTitle' }), el('span', { class: 'ph-tempo', id: 'phTempo' })]),
+        el('div', { class: 'ph-meta', id: 'phMeta' }),
+        el('div', { class: 'ph-stage' }, [
+          el('div', { class: 'ph-tab', id: 'phTab', tabindex: '0', role: 'group', 'aria-label': '六線譜（可左右捲動）' }),
+          el('div', { class: 'ph-board', id: 'phBoard' }),
+          el('div', { class: 'ph-card' }, [
+            el('div', { class: 'ph-harm' }, [el('small', { id: 'phHarmL' }), el('b', { id: 'phHarm' }), el('span', { id: 'phTones' })]),
+            el('div', { class: 'ph-four' }, [cell('弦位', 'phS'), cell('格位', 'phF'), cell('手指', 'phFg'), cell('技巧', 'phTech')]),
+            el('div', { class: 'ph-legend' }, MARKS.filter(function (m) { return used[m[0]]; }).map(function (m) { return el('span', null, [el('b', { text: m[1] }), m[2]]); })),
+            el('div', { class: 'ph-beat' }, [el('span', { class: 'ph-lamps', id: 'phLamps', 'aria-hidden': 'true' }, [0, 1, 2, 3].map(function () { return el('i'); })), el('span', { id: 'phBar' }), el('span', { id: 'phTime' }), el('b', { id: 'phNote' })]),
+            el('div', { class: 'ph-prog', 'aria-hidden': 'true' }, [el('i', { id: 'phProg' })]),
+            el('div', { class: 'ph-status', id: 'phStatus', role: 'status', 'aria-live': 'polite' })
+          ])
+        ]),
+        el('p', { class: 'ph-tip', id: 'phTip' }),
+        el('details', { class: 'ph-more' }, [el('summary', { text: '更多設定' }),
+          el('div', { class: 'ph-row' }, [
+            el('label', { class: 'ph-f' }, [chk('phCount', true), '先數 4 拍']),
+            el('span', { class: 'ph-f' }, [el('button', { type: 'button', id: 'phMute', 'aria-pressed': 'false', text: '靜音', onclick: function () { st.mute = !st.mute; volSave(); } }),
+              el('input', { type: 'range', id: 'phVol', min: 0, max: 100, step: 1, 'aria-label': '音量', oninput: function (e) { st.vol = +e.target.value; st.mute = false; volSave(); } }),
+              el('span', { id: 'phVolV', class: 'ph-volv' })])
+          ]),
+          el('div', { class: 'ph-row' }, [
+            el('label', { class: 'ph-f' }, [chk('phAccel'), '漸進加速']),
+            el('label', { class: 'ph-f' }, ['起始 ', numIn('phStart', 30, 240, 60)]),
+            el('label', { class: 'ph-f' }, ['目標 ', numIn('phTarget', 30, 240, 100)]),
+            el('label', { class: 'ph-f' }, ['每 ', numIn('phEvery', 1, 20, 2), ' 次']),
+            el('label', { class: 'ph-f' }, ['加 ', numIn('phStep', 1, 40, 5), ' BPM'])
+          ])
+        ]),
+        el('details', { class: 'ph-more' }, [el('summary', { text: '譜怎麼看' }),
+          el('p', { text: '數字＝格數。7↗9＝在 7 格推到 9 格的音。' }), el('p', { text: '指：1 食指、2 中指、3 無名指、4 小指。撥：↓ 下撥、↑ 上撥。' }), el('p', { text: '拍：4 四分、8 八分、16 十六分、8t 八分三連音、16t 十六分六連音，有點的多一半。' })]),
+        el('div', { class: 'ph-bar', id: 'phCtl' }, [
+          el('button', { type: 'button', id: 'phDown', 'aria-label': 'BPM 減 5', text: '−5', onclick: function () { bump(-5); } }),
+          el('label', { class: 'ph-bpm' }, [numIn('phBpm', 30, 240, 60), 'BPM']),
+          el('button', { type: 'button', id: 'phUp', 'aria-label': 'BPM 加 5', text: '+5', onclick: function () { bump(5); } }),
+          el('label', { class: 'ph-loop' }, [chk('phLoop', true), el('span', { text: '循環' })]),
+          el('button', { type: 'button', id: 'phPlay', class: 'ph-play', text: '▶ 播放', onclick: toggle }),
+          el('button', { type: 'button', id: 'phDone', class: 'ph-done', onclick: finish }, [el('span', { text: '完成，' }), el('span', { text: '下一題' })])
+        ])
+      ]));
+      $('phAccel').addEventListener('change', function () { if (st.play) stop(); syncAccel(); });
+      ['phBpm', 'phLoop', 'phStart', 'phTarget', 'phEvery', 'phStep'].forEach(function (id) { $(id).addEventListener('change', retune); });
       volShow();
-      select(PHRASES[0].id);
-      let w = '';
-      window.addEventListener('resize', function () {   // 換寬度：換句時鎖的高度作廢；桌機連視窗高度也算（指板放大倍數跟高度有關）
-        const k = root.clientWidth + (window.innerWidth >= 900 ? 'x' + window.innerHeight : '');
-        if (st.p && root.offsetParent && k !== w) { if (+k.split('x')[0] !== +String(w).split('x')[0]) root.style.minHeight = ''; w = k; drawBoard(); }
-      });
-      // 離開這個分頁就停（切分頁只改 hidden）
+      renderList();
+      const m = /^#phrase\/(.+)$/.exec(location.hash);
+      show(m && m[1]);
+      document.addEventListener('guitar:route', function (e) { const d = e.detail || {}; if (d.name === 'phrase') show(d.arg); else stop(); });
+      document.addEventListener('guitar:progress', renderList);
+      window.addEventListener('resize', function () { drawBoard(); measure(); });
+      // 這一頁剛顯示出來才量得到寬度，指板要補畫；藏起來就停
       const sec = root.closest('.tab-panel');
-      if (sec && window.MutationObserver) new MutationObserver(function () { if (sec.hidden && st.play) stop(); if (!sec.hidden) drawBoard(); }).observe(sec, { attributes: true, attributeFilter: ['hidden'] });
+      if (sec && window.MutationObserver) new MutationObserver(function () { if (sec.hidden) stop(); else drawBoard(); }).observe(sec, { attributes: true, attributeFilter: ['hidden'] });
       const bad = checkAll();
       if (bad.length) console.error('[樂句練習] 資料檢查沒過：\n' + bad.join('\n'));
     }
-    function num(id, lo, hi, dflt) { const e = $(id), v = Math.round(+e.value); const r = isFinite(v) && String(e.value).trim() !== '' ? Math.min(hi, Math.max(lo, v)) : dflt; e.value = r; return r; }
+    function renderList() {
+      const box = $('phList'), ph = phLog(), cats = [];
+      PHRASES.forEach(function (p) { if (cats.indexOf(p.cat) < 0) cats.push(p.cat); });
+      box.textContent = '';
+      box.appendChild(el('h2', { text: '樂句' }));
+      cats.forEach(function (c) {
+        box.appendChild(el('section', { class: 'ph-cat' }, [el('h3', { text: c.replace('捶', '搥') })].concat(PHRASES.filter(function (p) { return p.cat === c; }).map(function (p, k) {
+          const r = ph[p.id] || {};
+          return el('a', { class: 'ph-item', 'data-id': p.id, href: '#phrase/' + p.id }, [
+            el('span', { class: 'ph-lv', text: '易中難'.charAt(k) }),
+            el('span', { class: 'ph-t' }, [el('b', { text: p.title }), el('small', { text: p.bpm[0] + ' → ' + p.bpm[1] + ' BPM・' + (r.date ? '最後練習 ' + r.date : '還沒練過') })]),
+            r.done ? el('span', { class: 'ph-ok', role: 'img', 'aria-label': '已完成', text: '✓' }) : null]);
+        }))));
+      });
+    }
+    function show(id) {
+      const p = find(id);
+      if (p && p === st.p && !$('phOne').hidden) return;
+      if (p) select(id);
+      else { stop(); $('phOne').hidden = true; $('phList').hidden = false; }
+    }
+    function finish() {
+      const id = st.p.id;
+      stop();
+      mark(id, { done: true });
+      if (window.GuitarToday) { window.GuitarToday.next('phrase', id, true); return; }
+      const nx = PHRASES[PHRASES.indexOf(st.p) + 1];
+      location.hash = nx ? 'phrase/' + nx.id : 'phrase';
+    }
+    function num(id, lo, hi, dflt) { const e = $(id), v = Math.round(+e.value); const r = isFinite(v) && String(e.value).trim() !== '' ? Math.min(hi, Math.max(lo, v)) : dflt; if (e.value !== String(r)) e.value = r; return r; }
     function opts() {
       const p = st.p;
       return { bpm: num('phBpm', 30, 240, p.bpm[0]), accel: $('phAccel').checked, start: num('phStart', 30, 240, p.bpm[0]), target: num('phTarget', 30, 240, p.bpm[1]),
         every: num('phEvery', 1, 20, 2), step: num('phStep', 1, 40, 5), loop: $('phLoop').checked || $('phAccel').checked, count: $('phCount').checked };
     }
-    function clampAll() { if (st.p) opts(); }
+    function bump(d) { $('phBpm').value = opts().bpm + d; retune(); }
+    // 播放中改速度、循環：從下一次循環開始算（漸進加速中不收，那些欄位下次播放才用）
+    function retune() {
+      const o = opts(), pl = st.play;
+      if (pl && !pl.o.accel) { pl.o.bpm = o.bpm; pl.o.loop = o.loop; }
+      status();
+    }
     function syncAccel() {
       const a = $('phAccel').checked;
       ['phStart', 'phTarget', 'phEvery', 'phStep'].forEach(function (id) { $(id).disabled = !a; });
-      $('phBpm').disabled = a;
-      $('phLoop').disabled = a;
+      ['phBpm', 'phDown', 'phUp', 'phLoop'].forEach(function (id) { $(id).disabled = a; });
       if (a) $('phLoop').checked = true;
       status();
     }
-    function status(cur, loop) {
-      const o = opts(), s = $('phStatus');
-      if (!st.play) { s.textContent = o.accel ? '漸進加速：' + o.start + ' → ' + o.target + ' BPM，每 ' + o.every + ' 次 +' + o.step : '建議速度 ' + st.p.bpm[0] + ' → ' + st.p.bpm[1] + ' BPM'; return; }
-      if (cur === undefined) { s.textContent = '預備拍…'; return; }
-      s.textContent = '現在 ' + cur + ' BPM・第 ' + loop + ' 次' + (o.accel ? (cur >= o.target ? '（已到目標 ' + o.target + '）' : '（目標 ' + o.target + '，每 ' + o.every + ' 次 +' + o.step + '）') : '');
+    function status() {
+      const pl = st.play, o = pl ? pl.o : opts(), v = pl && pl.vis;
+      put('phTempo', '♪ ' + (v ? v.bpm : pl ? pl.bpm : tempoAt(0, o)) + ' BPM');
+      if (!pl) {
+        put('phStatus', o.accel ? '漸進加速：' + o.start + ' → ' + o.target + ' BPM，每 ' + o.every + ' 次 +' + o.step : '建議速度 ' + st.p.bpm[0] + ' → ' + st.p.bpm[1] + ' BPM');
+        put('phTime', '0:00 / ' + mmss(totalTicks(st.p) * 5 / tempoAt(0, o)));
+        return;
+      }
+      if (!v) { put('phStatus', '預備拍…'); return; }
+      const nx = tempoAt(v.k + 1, o);
+      put('phStatus', '現在 ' + v.bpm + ' BPM・第 ' + (v.k + 1) + ' 次' + (o.accel ? (v.bpm >= o.target ? '（已到目標 ' + o.target + '）' : '（目標 ' + o.target + '，每 ' + o.every + ' 次 +' + o.step + '）') : !o.loop ? '（這次彈完就停）' : nx !== v.bpm ? '（下一次 ' + nx + '）' : ''));
     }
     function volShow() {
       $('phVol').value = String(st.vol);
-      $('phVolV').textContent = st.mute ? '靜音' : st.vol + '%';
-      $('phMute').textContent = st.mute || !st.vol ? '🔇' : '🔊';
+      put('phVolV', st.mute ? '靜音中' : st.vol + '%');
       $('phMute').setAttribute('aria-pressed', st.mute ? 'true' : 'false');
     }
     function volSave() {
@@ -8748,43 +9287,59 @@ window.COURSE = {
     function gainNow() { return st.mute ? 0 : st.vol / 100; }
 
     function select(id) {
-      if (st.play) stop();
-      const p = PHRASES.filter(function (x) { return x.id === id; })[0];
+      const p = find(id);
       if (!p) return;
+      stop();
       st.p = p;
-      const root = $('phLab');
-      if (root.offsetHeight) root.style.minHeight = root.offsetHeight + 'px';   // 換句時區塊只會變高不變矮：頁面不會因為變短被瀏覽器往上拉
-      document.querySelectorAll('#phLab .ph-item').forEach(function (b) { b.setAttribute('aria-current', b.dataset.id === id ? 'true' : 'false'); });
-      $('phTitle').textContent = p.cat + '：' + p.title;
-      const bars = totalTicks(p) / BAR;
-      $('phMeta').textContent = '調：' + p.key + '　' + (p.harm.tones ? '和弦：' : '音階：') + harmZh(p) + '　把位：' + p.pos + '　建議速度：' + p.bpm[0] + ' → ' + p.bpm[1] + ' BPM　' + bars + ' 小節';
-      $('phTip').textContent = p.tip;
+      $('phList').hidden = true; $('phOne').hidden = false;
+      const h = p.harm;
+      put('phTitle', p.title);
+      put('phMeta', p.key + '・' + p.pos);
+      put('phHarmL', h.tones ? '目前和弦' : '音階');   // 掃弦句的資料整句只有一個和弦：沒有「下個和弦」可寫
+      put('phHarm', h.tones ? h.chord : harmZh(p));
+      put('phTones', h.tones ? h.tones.join(' ') : '');
+      put('phTip', p.tip);
       $('phBpm').value = p.bpm[0]; $('phStart').value = p.bpm[0]; $('phTarget').value = p.bpm[1];
       drawTab();
+      board = null; st.cur = 0;
       drawBoard();
       syncAccel();
-      mark(-1);
+      idle();
+    }
+    // 沒在播：停在第一個音（預備拍時手指先擺好）
+    function idle() {
+      cue(0); lamps(-1);
+      put('phBar', '共 ' + totalTicks(st.p) / BAR + ' 小節');
+      $('phProg').style.transform = 'scaleX(0)';
+      $('phTab').scrollLeft = 0;
     }
     function drawTab() {
       const p = st.p, ns = notesOf(p), box = $('phTab'), sweep = isSweep(p);
       box.textContent = '';
-      const grid = el('div', { class: 'ph-grid' + (sweep ? ' sweep' : '') });
+      const grid = el('div', { class: 'ph-grid' });
       const head = el('div', { class: 'ph-col ph-side' }, SL.map(function (s) { return el('span', { class: 'ph-c ph-str', text: s }); }).concat([el('span', { class: 'ph-c', text: '指' })], sweep ? [el('span', { class: 'ph-c', text: '撥' })] : [], [el('span', { class: 'ph-c', text: '拍' })]));
       grid.appendChild(head);
       let acc = 0;
       ns.forEach(function (n, i) {
-        const tok = token(n, ns[i - 1]), w = Math.max(tok.length * 8 + 10, 14 + n.ticks * 2.2);
+        const tok = glyph(token(n, ns[i - 1])), w = Math.max(tok.length * 8 + 10 + tok.replace(/[^↗↘～]/g, '').length * 6, 14 + n.ticks * 2.2);
         const cells = [];
         for (let s = 1; s <= 6; s++) cells.push(el('span', { class: 'ph-c ph-str' + (s === n.s ? ' on' : ''), text: s === n.s ? tok : '' }));
         cells.push(el('span', { class: 'ph-c ph-fg', text: String(n.fg) }));
         if (sweep) cells.push(el('span', { class: 'ph-c ph-pk', text: n.pk }));
         cells.push(el('span', { class: 'ph-c ph-d', text: n.d }));
-        grid.appendChild(el('div', { class: 'ph-col', 'data-i': i, style: 'width:' + Math.round(w) + 'px', title: n.s + ' 弦 ' + n.f + ' 格・' + FG[n.fg] + (techZh(n) ? '・' + techZh(n) : '') }, cells));
+        grid.appendChild(el('div', { class: 'ph-col', 'data-i': i, style: '--w:' + Math.round(w), title: n.s + ' 弦 ' + n.f + ' 格・' + FG[n.fg] + '・' + techZh(n) }, cells));
         acc += n.ticks;
         if (acc % BAR === 0) grid.appendChild(el('div', { class: 'ph-col ph-barline' }, SL.map(function () { return el('span', { class: 'ph-c ph-str' }); })));
       });
       box.appendChild(grid);
-      box.scrollLeft = 0;
+    }
+    // 每個音在譜上的時間（tick）與中心位置，自動捲動用
+    function measure() {
+      if (!st.p) return;
+      const ns = notesOf(st.p);
+      let t = 0;
+      st.xs = [].map.call(document.querySelectorAll('#phTab .ph-col[data-i]'), function (c, i) { const x = { t: t, x: c.offsetLeft + c.offsetWidth / 2 }; t += ns[i].ticks; return x; });
+      st.xs.push({ t: t, x: $('phTab').scrollWidth });
     }
     let board = null;
     function drawBoard() {
@@ -8792,44 +9347,60 @@ window.COURSE = {
       if (!p || !host || !E || !host.offsetParent) return;
       const ns = notesOf(p), fr = ns.map(function (n) { return n.f; });
       const lo = Math.max(0, Math.min.apply(null, fr) - 1), hi = Math.max.apply(null, fr) + 1;
-      const b = E.draw([lo, hi], host.clientWidth - 4), seen = {};
+      host.textContent = '';
+      const b = E.draw([lo, hi], host.clientWidth), seen = {};
       ns.forEach(function (n) {
         const k = n.s + '-' + n.f;
         if (seen[k]) return;
         seen[k] = 1;
         E.dot(b, n.s, n.f, '', 'scale').classList.add('ph-ghost');
       });
-      b.svg.setAttribute('aria-label', '指板：整句用到的位置（淡色），播放時亮出現在這個音和手指');
-      host.textContent = '';
+      b.svg.setAttribute('aria-label', '指板：整句用到的位置（淡色），亮的是現在這個音和手指');
       host.appendChild(b.svg);
-      // 桌機（≥900px）放大到約兩倍（viewBox 不變，字跟著放大）；但譜上緣到指板下緣要放得進一個視窗，放不下就縮到剛好放得下。只改這一頁的 svg，共用畫法不動
+      // 桌機（≥900px）放大到最多兩倍（viewBox 不變，字跟著放大），但譜上緣到指板下緣要放得進頂列與底部列之間
       if (window.innerWidth >= 900) {
         const W = +b.svg.getAttribute('width'), H = +b.svg.getAttribute('height');
-        const room = window.innerHeight - stickyH() - 16 - (host.getBoundingClientRect().top - $('phTab').getBoundingClientRect().top);
-        const k = Math.max(1, Math.min(2, (host.clientWidth - 4) / W, room / H));
+        const room = $('phCtl').getBoundingClientRect().top - topH() - 16 - (host.getBoundingClientRect().top - $('phTab').getBoundingClientRect().top);
+        const k = Math.max(1, Math.min(2, host.clientWidth / W, room / H));
         b.svg.setAttribute('width', Math.round(W * k)); b.svg.setAttribute('height', Math.round(H * k));
       }
       board = b;
-      if (st.cur >= 0) mark(st.cur);
+      cue(st.cur);
     }
-    // 標出第 i 個音（-1＝清掉）：六線譜那一欄、指板上那一格＋手指
-    function mark(i) {
+    // 標出第 i 個音：六線譜那一欄、指板那一格＋手指、資訊卡
+    function cue(i) {
       st.cur = i;
-      document.querySelectorAll('#phTab .ph-col.now').forEach(function (c) { c.classList.remove('now'); });
-      if (board) { const old = board.svg.querySelector('.ph-hit'); if (old) old.remove(); }
-      const nowEl = $('phNow');
-      if (i < 0 || !st.p) { nowEl.textContent = ' '; return; }
-      const n = notesOf(st.p)[i], col = document.querySelector('#phTab .ph-col[data-i="' + i + '"]');
-      if (col) {
-        col.classList.add('now');
-        const box = $('phTab'), l = col.offsetLeft, r = l + col.offsetWidth;
-        if (l < box.scrollLeft + 40 || r > box.scrollLeft + box.clientWidth - 20) box.scrollLeft = Math.max(0, l - 60);   // 只捲譜自己，不動整頁
+      const n = notesOf(st.p)[i], old = document.querySelector('#phTab .ph-col.now'), col = document.querySelector('#phTab .ph-col[data-i="' + i + '"]');
+      if (old) old.classList.remove('now');
+      col.classList.add('now');
+      if (board) {
+        const hit = board.svg.querySelector('.ph-hit');
+        if (hit) hit.remove();
+        window.GuitarEngine.board.dot(board, n.s, n.f, String(n.fg), 'chord').classList.add('ph-hit');
       }
-      if (board && window.GuitarEngine) {
-        const g = window.GuitarEngine.board.dot(board, n.s, n.f, n.fg ? String(n.fg) : '0', 'root');
-        g.classList.add('ph-hit');
+      put('phS', '第 ' + n.s + ' 弦'); put('phF', n.f + ' 格'); put('phFg', FG[n.fg]); put('phTech', techZh(n));
+      put('phNote', noteName(midi(n.s, n.f) + n.bend));
+    }
+    function lamps(b) { [].forEach.call($('phLamps').children, function (x, k) { x.classList.toggle('on', k === b); }); }
+    // 每個畫格：照聲音的時間更新拍點、小節、時間、進度條，譜跟著捲（目前的音保持在中間）
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+    function frame() {
+      const pl = st.play;
+      if (!pl) return;
+      const now = pl.c.currentTime - lat(pl.c), v = pl.vis;
+      if (!v) { const b = Math.floor((now - pl.t0) * pl.bpm / 60); lamps(b < 4 ? b : -1); }
+      else {
+        const total = totalTicks(pl.p), sec = total * 5 / v.bpm, tk = Math.max(0, Math.min(total - 1e-6, (now - v.loopT) * v.bpm / 5));
+        lamps(Math.floor(tk / 12) % 4);
+        put('phBar', '第 ' + (Math.floor(tk / BAR) + 1) + '／' + total / BAR + ' 小節');
+        put('phTime', mmss(tk * 5 / v.bpm) + ' / ' + mmss(sec));
+        $('phProg').style.transform = 'scaleX(' + (tk / total).toFixed(4) + ')';
+        let i = 0;
+        while (st.xs[i + 1].t <= tk) i++;
+        const a = st.xs[i], z = st.xs[i + 1], box = $('phTab');
+        box.scrollLeft = a.x + (calm.matches ? 0 : (z.x - a.x) * (tk - a.t) / (z.t - a.t)) - box.clientWidth / 2;
       }
-      nowEl.textContent = n.s + ' 弦 ' + n.f + ' 格・' + FG[n.fg] + (techZh(n) ? '・' + techZh(n) : '') + (n.pk ? '・' + (n.pk === '↓' ? '下撥' : '上撥') : '');
+      pl.raf = requestAnimationFrame(frame);
     }
 
     // ---------- 聲音 ----------
@@ -8863,11 +9434,14 @@ window.COURSE = {
       g.gain.setValueAtTime(hi ? 0.3 : 0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
       o.connect(g); g.connect(c.master); o.start(t); o.stop(t + 0.06);
     }
+    function lat(c) { return c.outputLatency || c.baseLatency || 0; }
     function later(t, fn) {   // 畫面跟聲音同時：照 context 時間＋輸出延遲排
       const pl = st.play; if (!pl) return;
-      const c = pl.c, lat = c.outputLatency || c.baseLatency || 0;
-      const id = setTimeout(function () { pl.timers.delete(id); if (st.play === pl) fn(); }, Math.max(0, (t + lat - c.currentTime) * 1000));
-      pl.timers.add(id);
+      const c = pl.c, left = function () { return t + lat(c) - c.currentTime; };
+      (function arm() {   // 聲音時鐘有時晚起跑：時間到了但聲音還沒到，就再等一下，畫面不搶先
+        const id = setTimeout(function () { pl.timers.delete(id); if (st.play !== pl) return; if (left() > 0.005) arm(); else fn(); }, Math.max(0, left() * 1000));
+        pl.timers.add(id);
+      })();
     }
     function start() {
       const p = st.p, o = opts(), c = new (window.AudioContext || window.webkitAudioContext)();
@@ -8879,14 +9453,16 @@ window.COURSE = {
       if (o.count) for (let b = 0; b < 4; b++) click(c, t0 + b * 60 / bpm0, b === 0);
       $('phPlay').textContent = '■ 停止';
       status();
+      measure();
       loopStarted(pl);
       pump();
       pl.iv = setInterval(pump, 25);
+      frame();
     }
     function loopStarted(pl) {
       API.loops.push({ k: pl.k + 1, bpm: pl.bpm, t: +(pl.loopT - pl.t0).toFixed(3) });
-      const k = pl.k, bpm = pl.bpm;
-      later(pl.loopT, function () { status(bpm, k + 1); });
+      const v = { k: pl.k, bpm: pl.bpm, loopT: pl.loopT };
+      later(pl.loopT, function () { const old = pl.vis; pl.vis = v; if (old) practiced(pl.p, old.bpm); status(); });   // vis＝耳朵現在聽到的這一次（pl.k 會早一點換到下一次）
     }
     // 排程：提前 0.15 秒把音排進去；一輪排完照設定換速度接下一輪（不循環就排停止）
     function pump() {
@@ -8895,7 +9471,7 @@ window.COURSE = {
       while (true) {
         if (pl.idx >= pl.ev.length) {
           const len = totalTicks(pl.p) * 60 / pl.bpm / 12;
-          if (!pl.o.loop) { pl.ended = true; later(pl.loopT + len + 0.05, function () { stop(); }); return; }
+          if (!pl.o.loop) { pl.ended = true; later(pl.loopT + len + 0.05, function () { practiced(pl.p, pl.vis.bpm); stop(); }); return; }
           pl.loopT += len; pl.k++; pl.bpm = tempoAt(pl.k, pl.o); pl.ev = events(pl.p, pl.bpm); pl.idx = 0;
           loopStarted(pl);
         }
@@ -8903,7 +9479,7 @@ window.COURSE = {
         if (pl.loopT + e.t > c.currentTime + 0.15) return;
         voice(c, e, pl.loopT, vol);
         const i = e.i;
-        later(pl.loopT + e.t, function () { mark(i); });
+        later(pl.loopT + e.t, function () { cue(i); });
         pl.idx++;
       }
     }
@@ -8911,28 +9487,472 @@ window.COURSE = {
       const pl = st.play;
       if (!pl) return;
       st.play = null;
-      clearInterval(pl.iv);
+      clearInterval(pl.iv); cancelAnimationFrame(pl.raf);
       pl.timers.forEach(clearTimeout); pl.timers.clear();
       const c = pl.c, t = c.currentTime;
       c.master.gain.cancelScheduledValues(t); c.master.gain.setValueAtTime(c.master.gain.value, t); c.master.gain.linearRampToValueAtTime(0, t + 0.015);
       setTimeout(function () { if (c.state !== 'closed') c.close(); }, 40);   // 淡完才關；已排進去的音跟著總音量一起沒了
       $('phPlay').textContent = '▶ 播放';
-      mark(-1);
+      idle();
       status();
     }
-    // 只在按 ▶ 那一下：譜上緣到指板下緣沒完整在視窗內就捲一次（放不下時譜上緣貼齊視窗上方）；播放中、循環、換句都不捲頁面
-    function stickyH() { const sb = document.querySelector('.shared-bar'); return sb && getComputedStyle(sb).position === 'sticky' ? sb.offsetHeight : 0; }   // 吸頂的共用列會蓋住上緣
+    // 只在按 ▶ 那一下：譜上緣到指板下緣沒完整露出來（頂列以下、底部列以上）就捲一次；播放中、循環都不捲頁面
+    function topH() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--g-top-h')) || 0; }
     function reveal() {
-      const lim = stickyH();
-      const top = $('phTab').getBoundingClientRect().top - lim, bottom = $('phBoard').getBoundingClientRect().bottom, ih = window.innerHeight - lim;
-      if (top >= 0 && bottom - lim <= ih) return;
-      window.scrollBy({ top: bottom - lim - top > ih - 16 || top < 0 ? top - 8 : bottom - lim - ih + 8, behavior: 'instant' });   // 留 8px，播放開始後字列變動不會被切到
+      const a = $('phTab').getBoundingClientRect().top - topH(), b = $('phBoard').getBoundingClientRect().bottom - $('phCtl').getBoundingClientRect().top;
+      if (a >= 0 && b <= 0) return;
+      window.scrollBy({ top: a < 0 ? a - 8 : Math.min(a - 8, b + 8), behavior: 'instant' });
     }
     function toggle() { if (st.play) stop(); else { start(); reveal(); } }
-    API.start = start; API.stop = stop; API.select = select;
+    API.start = start; API.stop = stop; API.select = select; API.cue = cue;
+    window.GuitarPhrase = {
+      list: function () { return PHRASES.map(function (p, k) { return { id: p.id, cat: p.cat, title: p.title, lv: '易中難'.charAt(k % 3), bpm: p.bpm.slice() }; }); },
+      log: phLog, mark: mark, stop: stop,
+      open: function (id) { location.hash = 'phrase/' + id; }
+    };
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
   })(typeof window !== 'undefined' ? window : globalThis);
+  </script>
+
+  <script>
+    // ==================== v15 工具首頁＋指法庫的小幅接線（指法庫本體在原站 JS）====================
+    (function () {
+      const home = document.getElementById('v-tools');
+      if (home) {
+        const cards = [
+          ['#tool/1', '指法庫', '在指板上標手指、聽聲音，存成自己的和弦表。'],
+          ['#tool/8', 'Capo 移調', '貼上和弦譜或上傳圖片，換成不夾 Capo 的和弦和按法。'],
+          ['listen.html', '聽音扒譜', '從 YouTube 或音檔抓出音、和弦、六線譜。'],
+          ['chordmap.html', '和弦地圖', '選起點和終點，看中間怎麼接、每個和弦怎麼按。']
+        ];
+        if (document.documentElement.hasAttribute('data-sing')) cards.push(['sing.html', '歌唱教學', '練音準、氣息和換聲。']);   // 只有 build_site.py --sing 才有
+        const grid = document.createElement('div'), title = document.createElement('h2');
+        title.textContent = '工具';
+        grid.className = 'tl-grid';
+        cards.forEach(function (c) {
+          const a = document.createElement('a'), b = document.createElement('b'), s = document.createElement('span');
+          a.className = 'tl-card'; a.href = c[0]; b.textContent = c[1]; s.textContent = c[2];
+          a.append(b, s);
+          grid.appendChild(a);
+        });
+        home.classList.add('tl-home');
+        home.append(title, grid);
+      }
+
+      const sc = document.querySelector('#tab-1 .fretboard-scroll');
+      if (!sc) return;
+      // 右邊還有格子就淡出提示
+      const more = function () { sc.classList.toggle('tl-more', sc.scrollLeft + sc.clientWidth < sc.scrollWidth - 4); };
+      sc.addEventListener('scroll', more, { passive: true });
+      new ResizeObserver(more).observe(sc);   // 分頁從隱藏變顯示也會觸發
+
+      // 載入和弦後捲到有按的位置：5 格以內停在最左邊（看得到空弦），再高就從最低格前半格開始
+      function showNotes() {
+        const fr = boardState.filter(function (p) { return p.fret > 0 && p.finger !== 'X'; }).map(function (p) { return p.fret; });
+        const lo = Math.min.apply(null, fr), nut = 40, sp = (W - nut) / FRETS;
+        sc.scrollLeft = !fr.length || Math.max.apply(null, fr) <= 5 ? 0 : (nut + (lo - 1.5) * sp) * sc.scrollWidth / W;   // 比例：手機有放大
+        if (sc.getBoundingClientRect().top < 44) sc.closest('.stage').scrollIntoView({ block: 'start' });
+      }
+      document.getElementById('chordSelect').addEventListener('change', showNotes);
+      document.getElementById('savedChords').addEventListener('click', function (e) { if (e.target.closest('.chord-card')) showNotes(); });   // 刪除鈕自己擋掉冒泡
+
+      // 指板鍵盤操作：Tab 進來一格，方向鍵移動，Enter／空白鍵標記
+      const layer = document.getElementById('clickLayer'), cells = [...layer.children], N = FRETS + 1;
+      cells.forEach(function (c, i) {
+        c.tabIndex = i ? -1 : 0;
+        c.setAttribute('role', 'button');
+        c.setAttribute('aria-label', (+c.dataset.string + 1) + ' 弦 ' + (+c.dataset.fret ? c.dataset.fret + ' 格' : '空弦'));
+      });
+      layer.addEventListener('keydown', function (e) {
+        const i = cells.indexOf(e.target), f = i % N;
+        if (i < 0) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.target.click(); return; }
+        const to = { ArrowLeft: f > 0 ? i - 1 : i, ArrowRight: f < FRETS ? i + 1 : i, ArrowUp: i - N, ArrowDown: i + N }[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        if (!cells[to]) return;
+        e.target.tabIndex = -1; cells[to].tabIndex = 0; cells[to].focus();
+      });
+    })();
+  </script>
+
+  <script>
+  // ==================== 今天＋練習畫面（v15，B 線） ====================
+  (function (W) {
+    'use strict';
+    const KEY = 'guitar_today_v1';
+    const SLOTS = [['warmup', '暖身'], ['main', '主題'], ['review', '複習'], ['apply', '應用']];   // 順序同 COURSE.daily.blocks
+    const PHRASE_OF = { s3: ['捶勾弦連奏'], s4: ['掃弦琶音'], s5: ['五聲音階樂句', '推弦＋顫音'] };   // 階段 → 樂句分類
+    const TEXT_TITLE = { warmup: '換和弦，或半音爬格子', review: '挑一題練過的，再彈一次' };
+
+    // ---------- 純函式（node 可測，不碰畫面） ----------
+    function stagesOf(course) { const s = (course && course.stages) || []; return s.filter(function (x) { return !x.extension; }).concat(s.filter(function (x) { return x.extension; })); }
+    function exsOf(st) {   // 一個階段的題目，照週計畫的順序
+      const all = st.exercises || [], out = [];
+      const put = function (e) { if (e && out.indexOf(e) < 0) out.push(e); };
+      (st.weekPlan || []).forEach(function (w) {
+        (w.exercises || []).forEach(function (id) { put(all.filter(function (e) { return e.id === id; })[0]); });
+        all.forEach(function (e) { if (e.week === w.week) put(e); });
+      });
+      all.forEach(put);
+      return out;
+    }
+    function quizPassed(q, r) {   // 同引擎的過關標準：預設 8 題；有限秒數的看秒數內答對幾題
+      if (!r) return false;
+      return (q.secs ? (r.secs === q.secs && +r.fast) || 0 : +r.best || 0) >= (q.pass || 8);
+    }
+    function quizCounts(q) { return !q.optional && !/（補充）$/.test(q.title || ''); }   // 補充測驗不算過關、也不自動排（同引擎）
+    function oldest(list, dateOf) { return list.reduce(function (a, x) { return a === null || dateOf(x) < dateOf(a) ? x : a; }, null); }
+    // input：{ course, progress, phraseLog, phrases:[{id,cat}], today:'YYYY-MM-DD' } → { v, date, items }
+    function plan(input) {
+      const course = input.course, stages = stagesOf(course), pr = input.progress || {}, ex = pr.ex || {}, quiz = pr.quiz || {};
+      const log = (input.phraseLog && input.phraseLog.ph) || input.phraseLog || {}, phrases = input.phrases || [];
+      const all = [];
+      stages.forEach(function (st) { exsOf(st).forEach(function (e) { all.push({ id: e.id, st: st, opt: !!e.optional }); }); });
+      const rec = function (x) { return ex[x.id] || {}; }, date = function (x) { return rec(x).date || ''; };
+      const played = function (x) { return !!(rec(x).done || rec(x).date); };
+      const todo = all.filter(function (x) { return !x.opt && !rec(x).done; })[0];
+      const main = todo || oldest(all.filter(function (x) { return !x.opt; }), date);
+      const warm = all.slice(0, all.indexOf(main)).filter(played).pop();
+      const rev = oldest(all.filter(function (x) { return played(x) && x !== main && x !== warm; }), date);
+      // 應用
+      const unpassed = function (st) { return (st.quizzes || []).filter(function (q) { return quizCounts(q) && !quizPassed(q, quiz[q.id]); })[0]; };
+      const full = function (st) { return exsOf(st).every(function (e) { return e.optional || (ex[e.id] || {}).done; }); };
+      const upto = todo ? stages.slice(0, stages.indexOf(main.st) + 1) : stages;
+      const owed = upto.filter(function (st) { return full(st) && unpassed(st); })[0];
+      const pDate = function (p) { return (log[p.id] || {}).date || ''; };
+      const mine = phrases.filter(function (p) { return (PHRASE_OF[main.st.id] || []).indexOf(p.cat) >= 0; });
+      const q = owed ? unpassed(owed) : mine.length ? null : unpassed(main.st), ph = q ? null : oldest(mine.length ? mine : phrases, pDate);
+      const pickd = [
+        warm ? ['ex', warm.id] : ['text', 'warmup'],
+        ['ex', main.id],
+        rev ? ['ex', rev.id] : ['text', 'review'],
+        q ? ['quiz', q.id] : ph ? ['phrase', ph.id] : ['quiz', main.st.quizzes[0].id]
+      ];
+      const blocks = (course.daily && course.daily.blocks) || [];
+      return { v: 1, date: input.today, items: SLOTS.map(function (s, i) {
+        return { slot: s[0], min: +(blocks[i] || {}).min || [5, 15, 5, 5][i], kind: pickd[i][0], id: pickd[i][1], done: false };
+      }) };
+    }
+    // 清單外：做完這個接哪裡 → 路由（不含 #）
+    function outside(input, kind, id) {
+      const phrases = input.phrases || [], pr = input.progress || {}, log = (input.phraseLog && input.phraseLog.ph) || input.phraseLog || {};
+      if (kind === 'phrase') {
+        const k = phrases.map(function (p) { return p.id; }).indexOf(id);
+        return k >= 0 && phrases[k + 1] ? 'phrase/' + phrases[k + 1].id : 'phrase';
+      }
+      const stages = stagesOf(input.course), isQ = kind === 'quiz';
+      const si = stages.findIndex(function (st) { return (isQ ? st.quizzes : st.exercises).some(function (x) { return x.id === id; }); });
+      if (si < 0) return 'today';
+      const st = stages[si], exs = exsOf(st), nx = !isQ && exs[exs.findIndex(function (e) { return e.id === id; }) + 1];
+      if (nx) return 'practice/' + nx.id;
+      const qs = st.quizzes || [], from = isQ ? qs.findIndex(function (q) { return q.id === id; }) + 1 : 0;
+      const q = qs.slice(from).filter(function (x) { return quizCounts(x) && !quizPassed(x, (pr.quiz || {})[x.id]); })[0];
+      if (q) return 'quiz/' + q.id;
+      const ph = oldest(phrases.filter(function (p) { return (PHRASE_OF[st.id] || []).indexOf(p.cat) >= 0; }), function (p) { return (log[p.id] || {}).date || ''; });
+      if (ph) return 'phrase/' + ph.id;
+      return stages[si + 1] ? 'practice/' + exsOf(stages[si + 1])[0].id : 'course';
+    }
+
+    W.GuitarToday = { plan: plan, outside: outside, order: function (course) { return [].concat.apply([], stagesOf(course).map(exsOf)).map(function (e) { return e.id; }); }, render: render, next: next };
+    if (typeof document === 'undefined') return;
+
+    // ---------- 資料 ----------
+    function E() { return W.GuitarEngine; }
+    function $(id) { return document.getElementById(id); }
+    function el(tag, props, kids) {
+      const e = document.createElement(tag);
+      for (const k in props || {}) if (k === 'text') e.textContent = props[k]; else if (k === 'onclick') e.onclick = props[k]; else if (props[k] !== null && props[k] !== undefined) e.setAttribute(k, props[k]);
+      (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+      return e;
+    }
+    function nb(t) { return t.split(/(\d+–\d+(?: 格)?)/).map(function (x, i) { return i % 2 ? el('span', { style: 'white-space:nowrap', text: x }) : x; }); }   // 「0–3 格」不拆成兩行
+    function dayStr() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function input() {
+      const P = W.GuitarPhrase;
+      return { course: W.COURSE, progress: E().progress, phrases: P && P.list ? P.list() : [], phraseLog: P && P.log ? P.log() : {}, today: dayStr() };
+    }
+    function stageOf(kind, id) { return stagesOf(W.COURSE).filter(function (st) { return (kind === 'quiz' ? st.quizzes : st.exercises).some(function (x) { return x.id === id; }); })[0]; }
+    function thing(kind, id) {
+      const st = kind === 'phrase' ? null : stageOf(kind, id);
+      return (kind === 'phrase' ? input().phrases : !st ? [] : kind === 'quiz' ? st.quizzes : st.exercises).filter(function (x) { return x.id === id; })[0];
+    }
+    function titleOf(it) { return it.kind === 'text' ? TEXT_TITLE[it.id] : (thing(it.kind, it.id) || {}).title || ''; }
+    let mem = null;   // 不能存檔（無痕模式）時，這次開啟期間仍記得
+    function save(L) { mem = L; try { localStorage.setItem(KEY, JSON.stringify(L)); } catch (e) { } }
+    function load() {   // 今天的清單：同一天照存的，隔天或內容對不上就重排
+      let L = null;
+      try { L = JSON.parse(localStorage.getItem(KEY)); } catch (e) { }
+      L = L || mem;
+      const ok = L && L.v === 1 && L.date === dayStr() && Array.isArray(L.items) && L.items.length === 4 &&
+        L.items.every(function (it, i) { return it && it.slot === SLOTS[i][0] && (it.kind === 'text' ? TEXT_TITLE[it.id] : thing(it.kind, it.id)); });
+      if (!ok) { L = plan(input()); save(L); }
+      return L;
+    }
+    function find(L, kind, id) { return L.items.filter(function (it) { return it.kind === kind && it.id === id; })[0]; }
+    function routeOf(it) { return ({ ex: 'practice/', text: 'practice/', quiz: 'quiz/', phrase: 'phrase/' })[it.kind] + it.id; }
+
+    // ---------- 倒數（只有從今天清單進來才有；離開就停在剩下的時間） ----------
+    let from = null, timer = 0;
+    const left = {};   // slot → 剩幾秒
+    function stopTimer() { clearInterval(timer); timer = 0; }
+    function startTimer(it, box) {
+      const end = Date.now() + (left[it.slot] === undefined ? it.min * 60 : left[it.slot]) * 1000;
+      const tick = function () {
+        const s = left[it.slot] = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+        box.textContent = s ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : '時間到';
+        if (!s) stopTimer();
+      };
+      timer = setInterval(tick, 500);
+      tick();
+    }
+
+    // ---------- 動作 ----------
+    function open(it) {
+      const L = load();
+      if (!L.started) { L.started = true; save(L); }
+      from = it.slot;
+      E().go(routeOf(it));
+    }
+    function next(kind, id) {
+      const L = load(), it = find(L, kind, id);
+      if (!it) { E().go(outside(input(), kind, id)); return; }
+      it.done = true;
+      save(L);
+      const i = L.items.indexOf(it), n = L.items.slice(i + 1).concat(L.items.slice(0, i)).filter(function (x) { return !x.done; })[0];
+      if (n) open(n); else E().go('today');
+    }
+
+    // ---------- 今天 ----------
+    function listEl(L, cur) {
+      return el('ol', { class: 'td-list' }, L.items.map(function (it, i) {
+        const ex = it.slot === 'main' && thing('ex', it.id), b = ex && ex.bpm, now = it === cur;
+        const speed = b ? '　' + b.start + (b.target && b.target !== b.start ? ' → ' + b.target : '') + ' BPM' : '';
+        return el('li', null, [el('button', { type: 'button', class: 'td-item' + (it.done ? ' done' : '') + (now ? ' now' : ''), 'data-slot': it.slot, 'aria-current': now ? 'step' : null, onclick: function () { open(it); } }, [
+          el('span', { class: 'td-mark', 'aria-hidden': 'true', text: it.done ? '✓' : now ? '▶' : String(i + 1) }),
+          el('span', { class: 'td-txt' }, [
+            el('span', { class: 'td-slot' }, [SLOTS[i][1] + ' ' + it.min + ' 分' + speed, it.done ? el('span', { class: 'td-ok', text: '　已做' }) : null]),
+            el('span', { class: 'td-title' }, nb(titleOf(it)))])
+        ])]);
+      }));
+    }
+    function headText(L) {
+      const id = L.items[1].id, st = stageOf('ex', id), stages = stagesOf(W.COURSE), pr = E().progress.ex;
+      const must = function (ext) { return [].concat.apply([], stages.filter(function (s) { return !!s.extension === ext; }).map(exsOf)).filter(function (e) { return !e.optional; }); };
+      const done = function (a) { return a.filter(function (e) { return pr[e.id] && pr[e.id].done; }).length; };
+      const core = must(false), ext = must(true), nC = done(core), nE = done(ext);
+      if (nC === core.length && nE === ext.length) return ['課程都練完了', '已完成 ' + (nC + nE) + '／' + (nC + nE) + ' 題，今天練最久沒碰的'];
+      let wk = +thing('ex', id).week || 1;
+      if (!st.extension) stages.slice(0, stages.indexOf(st)).forEach(function (s) { wk += +s.weeks || 0; });
+      return [(st.extension ? '延伸第 ' : '第 ') + wk + ' 週・' + (st.short || st.title),
+        '已完成 ' + nC + '／' + core.length + ' 題' + (st.extension ? '，延伸 ' + nE + '／' + ext.length + ' 題' : '')];
+    }
+    function render() {
+      const v = $('v-today');
+      if (!v) return;
+      const L = load(), t = headText(L), todo = L.items.filter(function (it) { return !it.done; })[0];
+      v.textContent = '';
+      let foot;
+      if (todo) foot = el('button', { type: 'button', class: 'td-go', onclick: function () { open(todo); }, text: L.started ? '接著練' : '開始今天的練習' });
+      else {
+        const more = plan(input()).items[1];   // 明天的主題＝現在重排會排到的那題
+        foot = el('div', { class: 'td-end' }, [
+          el('p', null, [el('b', { text: '今天練完了' }), el('span', { text: '明天從「' + titleOf(more) + '」開始' })]),
+          el('button', { type: 'button', class: 'td-go', onclick: function () { from = null; E().go(routeOf(more)); }, text: '再練一題' })]);
+      }
+      v.appendChild(el('div', { class: 'td' }, [el('header', { class: 'td-head' }, [el('h2', { text: t[0] }), el('p', { text: t[1] })]), listEl(L, null), foot]));
+    }
+
+    // ---------- 練習 ----------
+    let side = null;      // 電腦左欄（今天 4 項）
+    let refresh = null;   // 進度變了（勾選、測驗做完）只更新按鈕，不重畫題目
+    function textCard(id) {
+      return el('article', { class: 'ex' }, [el('p', { class: 'pr-text' }, E().linkify(W.COURSE.daily.blocks[id === 'warmup' ? 0 : 2].text))]);
+    }
+    function foldSteps(card) {   // 手機：超過 2 條先露前 2 條（電腦全列，見 today.css）
+      const box = card.querySelector('.ex-steps'), ol = card.querySelector('.ex-steps ol, .ex-steps ul');
+      if (!ol) return;
+      box.open = true;
+      const n = ol.children.length;
+      if (n <= 2) return;
+      ol.classList.add('pr-clip');
+      const b = el('button', { type: 'button', class: 'pr-more', 'aria-expanded': 'false', text: '看完整步驟（共 ' + n + ' 步）', onclick: function () {
+        const open = ol.classList.toggle('pr-clip') === false;
+        b.setAttribute('aria-expanded', String(open));
+        b.textContent = open ? '收起步驟' : '看完整步驟（共 ' + n + ' 步）';
+      } });
+      box.after(b);
+    }
+    function diagramNav(card) {   // 手機一次看一張圖（電腦全部排開）；旁邊切換圖上的字
+      const row = card.querySelector('.dg-row'), dgs = row ? [].slice.call(row.children) : [];
+      if (!dgs.length) return;
+      let i = 0;
+      const lab = el('span', { class: 'pr-n', 'aria-live': 'polite' });
+      const show = function (k) {
+        if (k !== i) E().player.stop();
+        i = (k + dgs.length) % dgs.length;
+        dgs.forEach(function (d, j) { d.classList.toggle('pr-on', j === i); });
+        lab.textContent = '圖 ' + (i + 1) + '／' + dgs.length;
+      };
+      const seg = el('div', { class: 'pr-seg', role: 'group', 'aria-label': '圖上顯示' }, [['degree', '級數'], ['name', '音名'], ['solfege', '唱名']].map(function (m) {
+        return el('button', { type: 'button', 'data-m': m[0], 'aria-pressed': String((E().ui.label || 'degree') === m[0]), text: m[1], onclick: function () {
+          E().setLabelMode(m[0]);
+          seg.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.m === m[0])); });
+        } });
+      }));
+      row.before(el('div', { class: 'pr-dgnav' }, [dgs.length > 1 ? el('div', { class: 'pr-pg' }, [
+        el('button', { type: 'button', 'aria-label': '上一張圖', text: '‹', onclick: function () { show(i - 1); } }), lab,
+        el('button', { type: 'button', 'aria-label': '下一張圖', text: '›', onclick: function () { show(i + 1); } })]) : null, seg]));
+      show(0);
+    }
+    function soloStop(card) {   // 伴奏中只留底部那顆「停止伴奏」：題目裡的鈕停用、寫「伴奏中」；焦點跟著走
+      const pb = card.querySelector('button[data-label]');
+      if (!pb) return;
+      new MutationObserver(function () {   // 引擎開始／停止都會改這顆鈕的字
+        const on = E().prog.owner === pb;
+        if (on && !pb.disabled) {
+          if (document.activeElement === pb) $('progStop').focus({ preventScroll: true });
+          pb.disabled = true;
+          pb.textContent = '伴奏中';
+        } else if (!on && pb.disabled) {
+          pb.disabled = false;
+          if ([document.body, $('progStop')].indexOf(document.activeElement) >= 0) pb.focus({ preventScroll: true });
+        }
+      }).observe(pb, { childList: true });
+    }
+    function renderPractice(route, id) {
+      const body = $('prBody'), bar = $('prBar'), kind = route === 'quiz' ? 'quiz' : TEXT_TITLE[id] ? 'text' : 'ex', x = kind === 'text' ? {} : thing(kind, id);
+      if (!body) return;
+      E().dockBar(null);   // 先把節拍器搬回原位，清空時才不會一起刪掉
+      body.textContent = bar.textContent = '';
+      $('v-practice').dataset.from = kind === 'text' || find(load(), kind, id) ? 'today' : 'course';   // 導覽（shell.js）照這個亮「今天」或「課程」
+      if (!x) { E().go('today'); return; }
+      const L = load(), it = find(L, kind, id), st = kind === 'text' ? null : stageOf(kind, id);
+      if (!it || it.slot !== from) from = null;
+      const card = kind === 'text' ? textCard(id) : kind === 'quiz' ? E().quizCard(id) : E().exCard(id, { practice: true });
+      const time = el('span', { class: 'pr-time', role: 'timer' });
+      const k = it ? L.items.indexOf(it) : -1;
+      const back = el('button', { type: 'button', class: 'pr-back', onclick: function () { E().go(it || !st ? 'today' : 'course/' + st.tab); }, text: '← ' + (it ? SLOTS[k][1] + ' ' + (k + 1) + '/4' : st ? st.short || st.title : '今天') });
+      const title = el('h2', { class: 'pr-title', tabindex: '-1' }, nb(titleOf({ kind: kind, id: id })));
+      const skip = el('button', { type: 'button', class: 'pr-skip' }), main = el('button', { type: 'button', class: 'pr-next' }), dock = el('div', { class: 'pr-dock' });
+      const isDone = function () { return kind === 'ex' && !!(E().progress.ex[id] || {}).done; };
+      refresh = function () {
+        const d = isDone();
+        skip.hidden = kind !== 'ex';
+        skip.textContent = d ? '取消完成' : '還沒過關，先往下';
+        main.textContent = kind === 'ex' ? (d ? '下一題' : '完成，下一題') : kind === 'text' ? '練完了，下一題' : E().quizPassed(id) ? '過關了，下一題' : '還沒過關，先往下';
+      };
+      skip.onclick = function () {
+        if (isDone()) { E().record(id, { done: false }); refresh(); return; }
+        E().record(id, {});   // 只記今天練過
+        next(kind, id, false);
+      };
+      main.onclick = function () {
+        if (kind === 'ex') E().record(id, isDone() ? {} : { done: true });
+        next(kind, id, kind !== 'quiz' || E().quizPassed(id));
+      };
+      refresh();
+      if (!side) { side = el('aside', { class: 'pr-side', 'aria-label': '今天的練習' }); body.before(side); }
+      side.textContent = '';
+      side.appendChild(listEl(L, it));
+      body.className = x.progression ? 'has-prog' : '';
+      [el('div', { class: 'pr-top' }, [back, time]), title, card].forEach(function (n) { body.appendChild(n); });
+      [skip, dock, main].forEach(function (n) { bar.appendChild(n); });
+      if (kind !== 'quiz') E().dockBar(dock);
+      if (kind === 'ex') {
+        const meta = card.querySelector('.ex-meta');   // 上面只留「速度」，記 BPM、上次日期放最後，圖才進得了第一屏
+        const rest = [].filter.call(meta.children, function (c) { return c.matches('label, .ex-date'); });
+        meta.querySelectorAll('button').forEach(function (b) { b.remove(); });   // 「用這個速度」：下面節拍器進來就帶好速度了
+        card.appendChild(el('div', { class: 'ex-meta' }, rest));
+        if (!meta.children.length) meta.remove();
+        foldSteps(card);
+        diagramNav(card);
+        soloStop(card);
+        if (x.bpm) E().metro.setBpm((E().progress.ex[id] || {}).bpm || x.bpm.start);
+      }
+      if (from) startTimer(it, time);
+      title.focus({ preventScroll: true });
+    }
+
+    // 樂句頁（phrase.js 畫的）：從今天清單點進來的那一句，左上改「← 應用 4/4」、右邊加倒數；其他句還原
+    function phraseHead(id) {
+      const head = document.querySelector('.ph-head');
+      const L = load(), it = id && find(L, 'phrase', id), on = !!it && it.slot === from;
+      if (!on) from = null;
+      $('v-practice').dataset.from = on ? 'today' : 'phrase';   // 導覽亮哪一格（shell.js 讀）
+      if (!head) return;
+      const back = head.querySelector('.ph-back'), i = L.items.indexOf(it);
+      back.textContent = on ? '← ' + SLOTS[i][1] + ' ' + (i + 1) + '/4' : '← 樂句';
+      back.setAttribute('href', on ? '#today' : '#phrase');
+      head.classList.toggle('from-today', on);
+      let time = head.querySelector('.pr-time');
+      if (time) time.remove();
+      if (on) { time = el('span', { class: 'pr-time', role: 'timer' }); head.appendChild(time); startTimer(it, time); }
+    }
+
+    document.addEventListener('guitar:route', function (e) {
+      const r = e.detail || {};
+      stopTimer();
+      refresh = null;
+      if (r.name === 'today') { from = null; render(); }
+      else if (r.name === 'practice' || r.name === 'quiz') renderPractice(r.name, r.arg);
+      else if (r.name === 'phrase') phraseHead(r.arg);
+    });
+    document.addEventListener('guitar:progress', function () { if (refresh) refresh(); });
+    // 放著過夜再打開：今天畫面換成新的一天
+    document.addEventListener('visibilitychange', function () { const v = $('v-today'); if (!document.hidden && v && !v.hidden) render(); });
+  })(typeof window === 'undefined' ? globalThis : window);
+  </script>
+
+  <script>
+(function () {
+  'use strict';
+  const NAV = [['today', '今天'], ['course', '課程'], ['phrase', '樂句'], ['tools', '工具']];
+  const page = document.documentElement.dataset.page || 'index', vp = document.getElementById('v-practice'), links = {};
+  let route = '';
+  let cur = page === 'index' ? 'today' : 'tools';
+  function mark(name) {
+    route = name;
+    if (name === 'tool') name = 'tools';
+    if (name === 'practice' || name === 'quiz') name = vp && vp.dataset.from === 'today' ? 'today' : 'course';   // today.js 記從哪裡進來的
+    if (name === 'phrase' && vp && vp.dataset.from === 'today') name = 'today';   // 從今天清單進來的那一句
+    if (links[name]) cur = name;
+    NAV.forEach(function (n) {
+      if (!links[n[0]]) return;
+      if (n[0] === cur) links[n[0]].setAttribute('aria-current', 'page');
+      else links[n[0]].removeAttribute('aria-current');
+    });
+  }
+  function el(tag, props, kids) {
+    const e = Object.assign(document.createElement(tag), props);
+    (kids || []).forEach(function (k) { e.appendChild(k); });
+    return e;
+  }
+  function mount() {
+    const base = page === 'index' ? '' : 'index.html';
+    const nav = el('nav', { id: 'gNav' }, NAV.map(function (n) {
+      return links[n[0]] = el('a', { href: base + '#' + n[0], textContent: n[1] });
+    }));
+    nav.setAttribute('aria-label', '主選單');
+    const btn = el('button', { id: 'gTheme', type: 'button' });
+    function label() {
+      const to = window.GuitarShell.theme() === 'dark' ? '淺色' : '深色';
+      btn.textContent = to;
+      btn.setAttribute('aria-label', '換成' + to);
+    }
+    btn.addEventListener('click', window.GuitarShell.toggleTheme);
+    document.addEventListener('guitar:theme', label);
+    label();
+    document.body.prepend(el('header', { className: 'g-top' }, [el('a', { className: 'g-name', href: base + '#today', textContent: '吉他指法庫' }), nav, btn]));
+    mark(page === 'index' ? location.hash.slice(1).split('/')[0] : 'tools');
+  }
+  if (vp) {
+    document.addEventListener('guitar:route', function (e) { mark(e.detail && e.detail.name); });
+    new MutationObserver(function () { mark(route); }).observe(vp, { attributes: true, attributeFilter: ['data-from'] });   // today.js 可能比導覽晚設
+  }
+  if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
+})();
   </script>
 </body>
 </html>

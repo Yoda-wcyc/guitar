@@ -1,32 +1,182 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-page="listen">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
   <title>聽音扒譜｜吉他指法庫</title>
+  <script>
+/* v15 外殼：前半（主題）要放在 <head>、畫面出來前就跑；後半（導覽）等 body 有了才插。整支放 <head> 也可以。 */
+(function () {
+  'use strict';
+  const KEY = 'guitar_theme', root = document.documentElement, mq = window.matchMedia('(prefers-color-scheme: dark)');
+  let mem = null;   // 瀏覽器不給用 localStorage 時，至少這一頁記得住
+  function saved() {
+    try { mem = localStorage.getItem(KEY) || mem; } catch (e) { }
+    return mem === 'light' || mem === 'dark' ? mem : null;
+  }
+  function sync() {
+    const t = saved() || (mq.matches ? 'dark' : 'light');
+    if (root.dataset.theme === t) return;
+    root.dataset.theme = t;
+    document.dispatchEvent(new CustomEvent('guitar:theme', { detail: t }));
+  }
+  function setTheme(t) {
+    if (t !== 'light' && t !== 'dark') return;
+    mem = t;
+    try { localStorage.setItem(KEY, t); } catch (e) { }
+    sync();
+  }
+  window.GuitarShell = {
+    theme: function () { return root.dataset.theme; },
+    setTheme: setTheme,
+    toggleTheme: function () { setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark'); }
+  };
+  mq.addEventListener('change', sync);
+  window.addEventListener('storage', function (e) { if (e.key === KEY) sync(); });
+  window.addEventListener('pageshow', sync);   // 從扒譜頁切了主題再按上一頁回來
+  sync();
+})();
+/*==SHELL:REST==*/
+(function () {
+  'use strict';
+  const NAV = [['today', '今天'], ['course', '課程'], ['phrase', '樂句'], ['tools', '工具']];
+  const page = document.documentElement.dataset.page || 'index', vp = document.getElementById('v-practice'), links = {};
+  let route = '';
+  let cur = page === 'index' ? 'today' : 'tools';
+  function mark(name) {
+    route = name;
+    if (name === 'tool') name = 'tools';
+    if (name === 'practice' || name === 'quiz') name = vp && vp.dataset.from === 'today' ? 'today' : 'course';   // today.js 記從哪裡進來的
+    if (name === 'phrase' && vp && vp.dataset.from === 'today') name = 'today';   // 從今天清單進來的那一句
+    if (links[name]) cur = name;
+    NAV.forEach(function (n) {
+      if (!links[n[0]]) return;
+      if (n[0] === cur) links[n[0]].setAttribute('aria-current', 'page');
+      else links[n[0]].removeAttribute('aria-current');
+    });
+  }
+  function el(tag, props, kids) {
+    const e = Object.assign(document.createElement(tag), props);
+    (kids || []).forEach(function (k) { e.appendChild(k); });
+    return e;
+  }
+  function mount() {
+    const base = page === 'index' ? '' : 'index.html';
+    const nav = el('nav', { id: 'gNav' }, NAV.map(function (n) {
+      return links[n[0]] = el('a', { href: base + '#' + n[0], textContent: n[1] });
+    }));
+    nav.setAttribute('aria-label', '主選單');
+    const btn = el('button', { id: 'gTheme', type: 'button' });
+    function label() {
+      const to = window.GuitarShell.theme() === 'dark' ? '淺色' : '深色';
+      btn.textContent = to;
+      btn.setAttribute('aria-label', '換成' + to);
+    }
+    btn.addEventListener('click', window.GuitarShell.toggleTheme);
+    document.addEventListener('guitar:theme', label);
+    label();
+    document.body.prepend(el('header', { className: 'g-top' }, [el('a', { className: 'g-name', href: base + '#today', textContent: '吉他指法庫' }), nav, btn]));
+    mark(page === 'index' ? location.hash.slice(1).split('/')[0] : 'tools');
+  }
+  if (vp) {
+    document.addEventListener('guitar:route', function (e) { mark(e.detail && e.detail.name); });
+    new MutationObserver(function () { mark(route); }).observe(vp, { attributes: true, attributeFilter: ['data-from'] });   // today.js 可能比導覽晚設
+  }
+  if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
+})();
+  </script>
   <style>
-    /* 聽音扒譜（獨立頁）：深藍黑底＋金橘強調 */
-    :root { color-scheme: dark; --ls-bg: #0b1322; --ls-card: #13203a; --ls-line: #2a3a5c; --ls-fg: #e8edf6; --ls-dim: #a9b6cc; --ls-acc: #f5a623; --ls-acc2: #ffcf70; }
+
+    /* ==================== v15 主題與外殼（theme.css：三頁共用） ====================
+       變數名稱固定，淺／深各一套；SVG 也用這些變數上色，切換不用重畫。
+       --g-bd-fg＝指板「外面」（卡片上）的格數字、弦名；要寫在指板「裡面」的字用 --g-bd-in。 */
+    :root, :root[data-theme="light"] {
+      color-scheme: light;
+      --g-bg: #f5f0e6; --g-card: #ffffff; --g-card2: #faf8f5; --g-line: #d7ccc8;
+      --g-fg: #3e2723; --g-dim: #75574c;
+      --g-acc: #6d4c41; --g-acc-fg: #ffffff; --g-hi: #9a4a00;
+      --g-ok: #2e7d32; --g-bad: #c62828; --g-shadow: 0 2px 8px rgba(62,39,35,0.10);
+      --g-bd-bg: #3e2723; --g-bd-line: #cbbdb6; --g-bd-fg: #75574c; --g-bd-in: #e6dbd6;
+      --g-dot-root: #d32f2f; --g-dot-root-fg: #ffffff;
+      --g-dot-chord: #ffb300; --g-dot-chord-fg: #3e2723;
+      --g-dot-scale: #efebe9; --g-dot-scale-fg: #3e2723;
+      --g-dot-accent: #7e57c2; --g-dot-accent-fg: #ffffff;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --g-bg: #0b1322; --g-card: #13203a; --g-card2: #1b2b4b; --g-line: #35486f;
+      --g-fg: #e8edf6; --g-dim: #a9b6cc;
+      --g-acc: #f5a623; --g-acc-fg: #1a1205; --g-hi: #ffcf70;
+      --g-ok: #7ed389; --g-bad: #ff8a80; --g-shadow: 0 2px 10px rgba(0,0,0,0.35);
+      --g-bd-bg: #070c16; --g-bd-line: #7486aa; --g-bd-fg: #a9b6cc; --g-bd-in: #c3cee2;
+      --g-dot-root: #d93636; --g-dot-root-fg: #ffffff;
+      --g-dot-chord: #f5a623; --g-dot-chord-fg: #1a1205;
+      --g-dot-scale: #cdd8ec; --g-dot-scale-fg: #0b1322;
+      --g-dot-accent: #8458cf; --g-dot-accent-fg: #ffffff;
+    }
+    :root { --g-top-h: 44px; --g-nav-h: 0px; }
+    :root[data-theme] {   /* 扒譜、和弦地圖原本的變數接過來 */
+      --ls-bg: var(--g-bg); --ls-card: var(--g-card); --ls-line: var(--g-line); --ls-fg: var(--g-fg);
+      --ls-dim: var(--g-dim); --ls-acc: var(--g-acc); --ls-acc2: var(--g-hi);
+    }
+    @media (max-width: 759.98px) { :root { --g-nav-h: calc(52px + env(safe-area-inset-bottom, 0px)); } }
+
+    /* 底色、字色、讓出上下導覽的高度 */
+    html { background: var(--g-bg); scroll-padding: calc(var(--g-top-h) + 8px) 0 calc(var(--g-nav-h) + 8px); }
+    body { background: var(--g-bg); color: var(--g-fg); padding-top: calc(var(--g-top-h) + 12px); padding-bottom: calc(var(--g-nav-h) + 20px); }
+
+    /* 原站共用元件（:where 不加特異度，各線自己的樣式照樣蓋得過） */
+    :where([data-page="index"]) h2 { color: var(--g-fg); }
+    :where([data-page="index"]) select, :where([data-page="index"]) input { background: var(--g-card2); color: var(--g-fg); border-color: var(--g-line); }
+    :where([data-page="index"]) select:focus, :where([data-page="index"]) input:focus { background: var(--g-card); border-color: var(--g-acc); }
+    :where([data-page="index"]) button { background: var(--g-acc); color: var(--g-acc-fg); }
+    :where([data-page="index"]) button:hover { background: color-mix(in srgb, var(--g-acc) 85%, var(--g-fg)); }
+    a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--g-hi); outline-offset: 2px; }
+
+    /* 頂列＋導覽：手機導覽固定在底部，760px 以上跟站名同一列 */
+    .g-top { position: fixed; z-index: 60; top: 0; left: 0; right: 0; height: var(--g-top-h); display: flex; align-items: center; gap: 8px; padding: 0 12px;
+      box-sizing: border-box; background: var(--g-card); color: var(--g-fg); box-shadow: 0 1px 0 var(--g-line); font: 15px/1.2 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif; }
+    .g-top a { display: flex; align-items: center; justify-content: center; color: var(--g-dim); text-decoration: none; }
+    .g-top .g-name { height: 100%; font-weight: bold; color: var(--g-fg); white-space: nowrap; }
+    #gNav { display: flex; height: 100%; margin-left: 12px; }
+    #gNav a { box-sizing: border-box; min-width: 72px; padding: 0 12px; border-bottom: 3px solid transparent; border-top: 3px solid transparent; }
+    #gNav a:hover { color: var(--g-fg); }
+    #gNav a[aria-current="page"] { color: var(--g-hi); font-weight: bold; border-bottom-color: var(--g-hi); }
+    .g-top a:focus-visible, .g-top button:focus-visible { outline-offset: -3px; }
+    .g-top #gTheme { margin-left: auto; height: 100%; min-width: 56px; padding: 0 10px; border: 0; border-radius: 0; background: transparent; color: var(--g-dim); font: inherit; cursor: pointer; transform: none; }
+    .g-top #gTheme:hover { color: var(--g-fg); }
+    @media (max-width: 759.98px) {
+      #gNav { box-sizing: border-box; position: fixed; left: 0; right: 0; bottom: 0; height: var(--g-nav-h); margin: 0; padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--g-card); box-shadow: 0 -1px 0 var(--g-line); }
+      #gNav a { flex: 1 1 0; min-width: 0; padding: 0 4px; border-bottom-color: transparent; }
+      #gNav a[aria-current="page"] { border-bottom-color: transparent; border-top-color: var(--g-hi); }
+    }
+    @media print { .g-top { display: none; } }
+    /* 聽音扒譜（獨立頁）：底色、字、按鈕接共用主題（theme.css）；這裡只放這頁才有的顏色，淺色深色各一組 */
+    :root { --ls-well: #fffdf8; --ls-str: #75634d; --ls-man: #b23a0e; --ls-link: #00708f; --ls-nz: #a21caf; --ls-nzfg: #8e1a9c; --ls-hover: #f3e6cf; --ls-low: 0.7;
+      --ls-wbg: #fff0cc; --ls-wfg: #714600; --ls-wbd: #b47a14; --ls-bar: #a08463; --ls-on: #cc7a00; --ls-grid: #ddccb0; --ls-gridfg: #75634d; --ls-play: #c62828; --ls-ab: #2e7d32; }
+    :root[data-theme="dark"] { --ls-well: #070d18; --ls-str: #8fa3c4; --ls-man: #ff8a65; --ls-link: #7ee0ff; --ls-nz: #e05cff; --ls-nzfg: #e39bff; --ls-hover: #243761; --ls-low: 0.55;
+      --ls-wbg: #2a2110; --ls-wfg: #ffcf70; --ls-wbd: #e0a030; --ls-bar: #5d7bb0; --ls-on: #f5a623; --ls-grid: #2a3a5c; --ls-gridfg: #7f92b6; --ls-play: #ff5252; --ls-ab: #4caf50; }
     * { box-sizing: border-box; }
     html, body { margin: 0; background: var(--ls-bg); color: var(--ls-fg); font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif; }
-    .ap-head { display: flex; align-items: center; gap: 16px; max-width: 1400px; margin: 0 auto; padding: 8px 16px 0; }
-    .ap-head h1 { margin: 0; font-size: 20px; line-height: 26px; color: var(--ls-acc); }
-    .ap-back { color: var(--ls-dim); text-decoration: none; font-size: 14px; white-space: nowrap; }
-    .ap-back:hover, .ap-back:focus-visible { color: var(--ls-acc2); }
-    /* 影片高度：最多視窗高的 55%，再扣掉其他固定高度的區塊（標題、網址列、播放列、六線譜，合計約 330px）→ 影片＋六線譜一個畫面看得完；寬度最多佔 64% */
-    .ls-tool { position: relative; display: block; max-width: 1400px; margin: 0 auto; padding: 8px 16px 24px; --ls-vh: max(150px, min(55vh, calc(100vh - 330px), calc((min(100vw, 1400px) - 32px) * 0.36))); }
+    .ls-h1 { margin: 0 8px 0 0; font-size: 20px; line-height: 26px; color: var(--ls-acc2); }
+    .ls-norec { flex: 1 1 100%; font-size: 14px; line-height: 1.5; }
+    .ls-norec[hidden] { display: none; }
+    /* 影片高度：最多視窗高的 55%，再扣掉其他固定高度的區塊（上方導覽、網址列、播放列、六線譜）→ 影片＋六線譜一個畫面看得完；寬度最多佔 64% */
+    .ls-tool { position: relative; display: block; max-width: 1400px; margin: 0 auto; padding: 8px 16px 24px; --ls-vh: max(150px, min(55vh, calc(100vh - 324px - var(--g-top-h, 0px)), calc((min(100vw, 1400px) - 32px) * 0.36))); }
     .ls-tool button, .ls-tool select, .ls-tool input { font: inherit; font-size: 14px; }
     .ls-tool button { padding: 7px 12px; border-radius: 6px; border: 1px solid var(--ls-line); background: var(--ls-card); color: var(--ls-fg); cursor: pointer; }
     .ls-tool button:hover { border-color: var(--ls-acc); }
     .ls-tool button:disabled { opacity: 0.45; cursor: default; }
-    .ls-tool .ls-go { background: var(--ls-acc); border-color: var(--ls-acc); color: #1a1205; font-weight: bold; }
-    .ls-tool .ls-go:hover { background: var(--ls-acc2); }
-    .ls-tool .ls-recing, .ls-tool .ls-recing:hover { background: #e53935; border-color: #e53935; color: #fff; }
+    .ls-tool .ls-go { background: var(--ls-acc); border-color: var(--ls-acc); color: var(--g-acc-fg); font-weight: bold; }
+    .ls-tool .ls-go:hover { filter: brightness(1.1); }
+    .ls-tool .ls-recing, .ls-tool .ls-recing:hover { background: #d32f2f; border-color: #d32f2f; color: #fff; }
     .ls-tool select { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--ls-line); background: var(--ls-card); color: var(--ls-fg); }
     .ls-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
     .ls-row:first-child { margin-top: 0; }
+    .ls-tool > .ls-row button, .ls-tool > .ls-row input, .ls-ctrl button { min-height: 44px; }
     .ls-yt { flex: 1 1 220px; min-width: 0; padding: 7px 10px; border: 1px solid var(--ls-line); border-radius: 6px; background: var(--ls-card); color: var(--ls-fg); }
+    .ls-yt::placeholder { color: var(--ls-dim); opacity: 1; }
     .ls-msg, .ls-hint, .ls-lab { font-size: 13px; color: var(--ls-dim); }
     .ls-msg { line-height: 1.4; }
     .ls-msg:empty { display: none; }
@@ -61,102 +211,108 @@
     .ls-title[contenteditable] { cursor: text; border-radius: 4px; outline: none; }
     .ls-title[contenteditable]:hover, .ls-title[contenteditable]:focus { box-shadow: 0 0 0 1px var(--ls-line); }
     .ls-title[contenteditable]:focus { text-overflow: clip; }
-    .ls-local { color: #8fd18f; }
+    .ls-local { color: var(--g-ok); }
     .ls-sub { flex: none; min-height: 17px; display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ls-dim); }
     .ls-chord { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; height: 62px; overflow: hidden; padding: 6px 0; border-top: 1px solid var(--ls-line); border-bottom: 1px solid var(--ls-line); }
-    .ls-chord > b { font-size: 44px; line-height: 1.1; color: var(--ls-acc); white-space: nowrap; }
-    .ls-chord span { font-size: 14px; color: var(--ls-dim); }
+    .ls-chord > b { font-size: 44px; line-height: 1.1; color: var(--ls-acc2); white-space: nowrap; }
+    .ls-chord span { white-space: nowrap; font-size: 14px; color: var(--ls-dim); }
     .ls-chord span b { font-size: 20px; color: var(--ls-fg); }
     .ls-now { font: bold 18px/22px Consolas, Menlo, monospace; color: var(--ls-fg); }
-    .ls-now .m { color: var(--ls-acc); }
+    .ls-now .m { color: var(--ls-acc2); }
     .ls-prog { display: flex; justify-content: space-between; gap: 8px; font: 14px/18px Consolas, Menlo, monospace; color: var(--ls-dim); }
     .ls-eng { font-size: 12px; line-height: 20px; height: 20px; color: var(--ls-dim); }
     /* 「可能被樂團蓋住」：資訊卡裡一個小標記，位置預留，出現、消失都不動版面 */
-    .ls-tool .ls-warn { margin-left: 8px; padding: 0 6px; border: 1px solid #e0a030; border-radius: 4px; background: #2a2110; color: #ffcf70; font-size: 12px; line-height: 16px; }
+    .ls-tool .ls-warn { margin-left: 8px; padding: 0 6px; border: 1px solid var(--ls-wbd); border-radius: 4px; background: var(--ls-wbg); color: var(--ls-wfg); font-size: 12px; line-height: 16px; }
     .ls-warn[hidden] { display: none; }
     .ls-tool .ls-score { border-color: var(--ls-line); background: transparent; color: var(--ls-fg); }
-    .ls-tool #lsNzPrev, .ls-tool #lsNzNext { color: #e39bff; }
+    .ls-tool #lsNzPrev, .ls-tool #lsNzNext { color: var(--ls-nzfg); }
     .ls-tool #lsNzNext { margin-left: 2px; }
     .ls-tool .ls-sc .ls-score:first-child { margin-left: 0; }   /* 評分那一行：位置預留（跟引擎那行一樣高），出現、消失都不動版面 */
     .ls-seg { display: inline-flex; }
     .ls-seg button { border-radius: 0; margin: 0 -1px 0 0; }
     .ls-seg button:first-child { border-radius: 6px 0 0 6px; }
     .ls-seg button:last-child { border-radius: 0 6px 6px 0; }
-    .ls-tool .ls-seg button.active { background: var(--ls-acc); border-color: var(--ls-acc); color: #1a1205; }
+    .ls-tool .ls-seg button.active { background: var(--ls-acc); border-color: var(--ls-acc); color: var(--g-acc-fg); }
     .ls-ctrl { margin-top: 8px; }
     .ls-ctrl .ls-row { flex-wrap: nowrap; }
     .ls-ctrl .ls-row > * { flex: none; }
     .ls-sel { min-width: 12.5em; white-space: nowrap; }
     .ls-out[hidden], .ls-ctrl[hidden] { display: none; }
     /* 六線譜：左邊弦名固定，右邊可左右捲 */
-    .ls-tabbox { margin-top: 8px; display: flex; background: #070d18; border: 1px solid var(--ls-line); border-radius: 8px; overflow: hidden; }
+    .ls-tabbox { margin-top: 8px; display: flex; background: var(--ls-well); border: 1px solid var(--ls-line); border-radius: 8px; overflow: hidden; }
     /* 高度固定＝和弦列＋六條弦；捲軸一直在，有沒有音、有沒有和弦都不跳 */
     .ls-strs, .ls-tab { margin: 0; padding: 6px 0; min-height: calc(9.8em + 12px); font: 15px/1.4 Consolas, Menlo, 'Courier New', monospace; }
-    .ls-strs { flex: none; padding-left: 10px; color: var(--ls-acc2); background: #070d18; border-right: 1px solid var(--ls-line); }
+    .ls-strs { flex: none; padding-left: 10px; color: var(--ls-acc2); background: var(--ls-well); border-right: 1px solid var(--ls-line); }
     .ls-tabwrap { position: relative; flex: 1 1 auto; min-width: 0; overflow-x: scroll; overflow-y: hidden; scrollbar-width: thin; scroll-behavior: smooth; }
-    .ls-tab { padding-right: 12px; width: max-content; color: #8fa3c4; }
+    .ls-tab { padding-right: 12px; width: max-content; color: var(--ls-str); }
     .ls-tn { cursor: pointer; color: var(--ls-fg); font-weight: bold; border-radius: 3px; }
     .ls-tn:hover { outline: 1px solid var(--ls-acc); }
-    .ls-tn.ls-manual { color: #ff8a65; }
-    .ls-tn.ls-cur { background: var(--ls-acc); color: #1a1205; }
-    .ls-cn { color: var(--ls-acc); font-weight: bold; }
-    .ls-lk { color: #7ee0ff; font-weight: bold; }
+    .ls-tn.ls-manual { color: var(--ls-man); }
+    .ls-tn.ls-cur { background: var(--ls-acc); color: var(--g-acc-fg); }
+    .ls-cn { color: var(--ls-acc2); font-weight: bold; }
+    .ls-lk { color: var(--ls-link); font-weight: bold; }
     .ls-hint { margin-top: 6px; line-height: 1.5; }
     /* 音高線：高度固定，不撐版面 */
-    .ls-pitch { display: block; width: 100%; height: 150px; margin-top: 8px; background: #070d18; border: 1px solid var(--ls-line); border-radius: 8px; cursor: pointer; }
+    .ls-pitch { display: block; width: 100%; height: 150px; margin-top: 8px; background: var(--ls-well); border: 1px solid var(--ls-line); border-radius: 8px; cursor: pointer; }
     /* 收合區：圖例、修譜工具、抓音方式、說明、音卡 */
     .ls-more { margin-top: 10px; border-top: 1px solid var(--ls-line); }
     .ls-more > summary { padding: 8px 0; cursor: pointer; font-size: 14px; color: var(--ls-acc2); }
     .ls-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 2px; font-size: 12px; color: var(--ls-dim); }
     .ls-legend code { font: bold 13px Consolas, Menlo, monospace; color: var(--ls-fg); }
-    .ls-tn.ls-low { opacity: 0.4; }
-    .ls-tn.ls-nz { box-shadow: inset 0 -2px 0 #e05cff; }   /* 雜音：紫色底線（不佔寬度，譜不會歪）；跟低把握度的變淡、手動改的橘色分開 */
-    .ls-nzl { padding: 2px 6px; font-size: 12px; color: #e39bff; border-top: 1px solid var(--ls-line); }
-    .ls-note.ls-low { opacity: 0.5; }
-    .ls-tool input[type=range] { width: 120px; accent-color: var(--ls-acc); }
+    .ls-tn.ls-low { opacity: var(--ls-low); }
+    .ls-tn.ls-nz { box-shadow: inset 0 -2px 0 var(--ls-nz); }   /* 雜音：紫色底線（不佔寬度，譜不會歪）；跟低把握度的變淡、手動改的橘色分開 */
+    .ls-nzl { padding: 2px 6px; font-size: 12px; color: var(--ls-nzfg); border-top: 1px solid var(--ls-line); }
+    .ls-note.ls-low { opacity: var(--ls-low); }
+    .ls-tool input { accent-color: var(--ls-acc); }
+    .ls-tool input[type=range] { width: 120px; }
     /* 音量：寬度固定，播放列不會因為它換行或跳動 */
     .ls-volw { display: inline-flex; align-items: center; gap: 6px; }
     .ls-tool .ls-mute { width: 40px; padding-left: 0; padding-right: 0; }
     .ls-tool input.ls-vol { width: 90px; }
+    .ls-mute svg { display: block; margin: auto; }
+    .ls-mute .off, .ls-mute.off .on { display: none; }
+    .ls-mute.off .off { display: inline; }
     .ls-volv { width: 3.2em; white-space: nowrap; }
     .ls-tool .ls-tk { min-height: 32px; padding: 2px 6px; border: 0; border-top: 1px dashed var(--ls-line); border-radius: 0; background: transparent; color: var(--ls-dim); font-size: 12px; }
-    .ls-tool .ls-tk.on { color: #7ee0ff; font: bold 13px Consolas, Menlo, monospace; }
-    .ls-tool .ls-tk:hover { background: #1c2c4d; color: var(--ls-fg); }
+    .ls-tool .ls-tk.on { color: var(--ls-link); font: bold 13px Consolas, Menlo, monospace; }
+    .ls-tool .ls-tk:hover { background: var(--ls-hover); color: var(--ls-fg); }
     /* 技法選單：浮在卡片下面 */
     .ls-edit { position: absolute; z-index: 4; }
     .ls-edit[hidden] { display: none; }
-    .ls-edit .ls-note { box-shadow: 0 6px 20px rgba(0,0,0,0.5); border-color: var(--ls-acc); }
-    .ls-tech { position: absolute; z-index: 5; width: max-content; max-width: 100%; padding: 8px 10px; background: #0f1a30; border: 1px solid var(--ls-acc); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
+    .ls-edit .ls-note { box-shadow: var(--g-shadow); border-color: var(--ls-acc); }
+    .ls-tech { position: absolute; z-index: 5; width: max-content; max-width: 100%; padding: 8px 10px; background: var(--g-card2); border: 1px solid var(--ls-acc); border-radius: 8px; box-shadow: var(--g-shadow); }
     .ls-tech[hidden] { display: none; }
+    .ls-tech::after, .ls-edit::after { content: ''; position: absolute; top: 100%; left: 0; width: 1px; height: calc(var(--g-nav-h, 0px) + 8px); }   /* 頁面很短時也捲得到最後一排，不被底部導覽蓋住 */
     .ls-tm-h { font-size: 13px; color: var(--ls-acc2); margin-bottom: 4px; }
     .ls-tm-r { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 4px; }
     .ls-tm-r > span { flex: none; width: 5em; font-size: 12px; color: var(--ls-dim); }
     .ls-tool .ls-tm-r button { padding: 4px 9px; min-height: 32px; font-size: 13px; }
-    .ls-tool .ls-tm-r button.active { background: var(--ls-acc); border-color: var(--ls-acc); color: #1a1205; font-weight: bold; }
+    .ls-tool .ls-tm-r button.active { background: var(--ls-acc); border-color: var(--ls-acc); color: var(--g-acc-fg); font-weight: bold; }
     .ls-notes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .ls-note { display: inline-flex; flex-direction: column; background: var(--ls-card); border: 1px solid var(--ls-line); border-radius: 6px; overflow: hidden; }
-    .ls-note.ls-manual { border-color: #ff8a65; }
+    .ls-note.ls-manual { border-color: var(--ls-man); }
     .ls-note.ls-cur { border-color: var(--ls-acc); box-shadow: 0 0 0 1px var(--ls-acc); }
     .ls-nh, .ls-ed { display: flex; }
     .ls-tool .ls-play, .ls-tool .ls-seek { margin: 0; border: 0; border-radius: 0; background: transparent; padding: 4px 8px; min-height: 36px; }
     .ls-tool .ls-play { font-size: 16px; font-weight: bold; color: var(--ls-acc2); }
     .ls-tool .ls-seek { font: 12px Consolas, Menlo, monospace; color: var(--ls-dim); text-align: left; }
-    .ls-tool .ls-play:hover, .ls-tool .ls-seek:hover { background: #1c2c4d; }
-    .ls-tool .ls-pos { min-height: 32px; padding: 2px 4px; border: 0; border-top: 1px dashed var(--ls-line); border-radius: 0; background: #0f1a30; color: var(--ls-fg); font-size: 13px; }
-    .ls-manual .ls-pos { color: #ff8a65; font-weight: bold; }
+    .ls-tool .ls-play:hover, .ls-tool .ls-seek:hover { background: var(--ls-hover); }
+    .ls-tool .ls-pos { min-height: 32px; padding: 2px 4px; border: 0; border-top: 1px dashed var(--ls-line); border-radius: 0; background: var(--g-card2); color: var(--ls-fg); font-size: 13px; }
+    .ls-manual .ls-pos { color: var(--ls-man); font-weight: bold; }
     .ls-tool .ls-ed button { flex: 1 1 0; min-height: 32px; padding: 2px 6px; border: 0; border-top: 1px solid var(--ls-line); border-radius: 0; background: transparent; color: var(--ls-dim); }
     .ls-tool .ls-ed button + button { border-left: 1px solid var(--ls-line); }
-    .ls-tool .ls-ed button:hover { background: #1c2c4d; color: var(--ls-fg); }
+    .ls-tool .ls-ed button:hover { background: var(--ls-hover); color: var(--ls-fg); }
     .ls-microw { margin-top: 14px; }
-    .ls-mic { font: bold 18px Consolas, Menlo, monospace; color: var(--ls-acc); }
+    .ls-mic { font: bold 18px Consolas, Menlo, monospace; color: var(--ls-acc2); }
     /* 手機直放：上下排（影片 → 資訊卡 → 播放列 → 譜 → 音高線 → 收合區）；影片滿寬 */
-    @media (max-width: 760px) {
+    @media (max-width: 759px) {
       .ls-tool { padding: 8px 12px 20px; }
       .ls-stage, .ls-stage.ls-novid { flex-direction: column; height: auto; }
       .ls-media { flex: none; }
       .ls-video { width: 100%; height: auto; aspect-ratio: 16 / 9; }
       .ls-novid .ls-media { flex: none; }
       .ls-novid .ls-wave { height: 120px; }
+      .ls-norec:not([hidden]) ~ #lsFileBtn { flex: 1 1 100%; }
       .ls-card, .ls-novid .ls-card { flex: none; flex-direction: column; gap: 6px; overflow: visible; }
       .ls-c2 { flex: none; }
       .ls-msgs { flex: none; height: 4.2em; }
@@ -168,8 +324,19 @@
       .ls-pitch { height: 120px; }
       .ls-tm-r > span { width: 100%; }
     }
+    /* 手機、平板（用手指點的）：每個按鈕、選單、勾選至少 44px，蓋過上面為滑鼠排的小按鈕；輸入框 16px 才不會一點就被 iOS 放大 */
+    @media (max-width: 759px), (pointer: coarse) {
+      .ls-tool button, .ls-tool select, .ls-tool input[type=range], .ls-tool .ls-yt { min-height: 44px !important; min-width: 44px; }
+      .ls-tool .ls-yt, .ls-tool select { font-size: 16px; }
+      .ls-lab:has(input[type=checkbox]) { min-height: 44px; }
+      .ls-lab input[type=checkbox] { width: 20px; height: 20px; }
+      .ls-chord > b { font-size: 36px; }
+      .ls-more > summary { padding: 14px 0; }
+      .ls-eng:has(button:not([hidden])) { height: auto; }
+      .ls-ctrl .ls-row { flex-wrap: wrap; }
+    }
     /* 矮視窗（橫放手機）：影片在左、資訊卡在右（兩欄）、譜緊接在下面 */
-    @media (max-height: 560px) and (min-width: 761px) {
+    @media (max-height: 560px) and (min-width: 760px) {
       .ls-card { flex-direction: row; gap: 14px; }
       .ls-c1 { flex: 1 1 0; }
       .ls-ctrl .ls-row { flex-wrap: wrap; }
@@ -179,12 +346,10 @@
   </style>
 </head>
 <body>
-  <header class="ap-head">
-    <a class="ap-back" href="./">← 回吉他指法庫</a>
-    <h1>聽音扒譜</h1>
-  </header>
   <main class="ls-tool" id="lsTool">
     <div class="ls-row">
+      <h1 class="ls-h1">聽音扒譜</h1>
+      <div class="ls-norec" id="lsNoRec" hidden></div>
       <input type="url" id="lsYt" class="ls-yt" placeholder="貼 YouTube 網址" aria-label="YouTube 網址">
       <button type="button" id="lsYtLoad" class="ls-go">載入影片</button>
       <button type="button" id="lsRec" class="ls-go">錄音</button>
@@ -216,7 +381,7 @@
       <div class="ls-row">
         <button type="button" id="lsPlay">▶ 播放</button>
         <span class="ls-seg" id="lsRate"><button type="button" data-r="0.5">0.5x</button><button type="button" data-r="0.75">0.75x</button><button type="button" data-r="1" class="active">1x</button></span>
-        <span class="ls-volw"><button type="button" id="lsMute" class="ls-mute" aria-pressed="false" title="靜音／取消靜音" aria-label="靜音">🔊</button><input type="range" id="lsVol" class="ls-vol" min="0" max="100" step="1" value="100" aria-label="音量" title="音量"><span class="ls-lab ls-volv" id="lsVolV">100%</span></span>
+        <span class="ls-volw"><button type="button" id="lsMute" class="ls-mute" aria-pressed="false" title="靜音／取消靜音" aria-label="靜音"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="on" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg></button><input type="range" id="lsVol" class="ls-vol" min="0" max="100" step="1" value="100" aria-label="音量" title="音量"><span class="ls-lab ls-volv" id="lsVolV">100%</span></span>
         <label class="ls-lab"><input type="checkbox" id="lsLoop" checked> A-B 重複</label>
         <button type="button" id="lsSetA">設 A</button>
         <button type="button" id="lsSetB">設 B</button>
@@ -266,11 +431,10 @@
         <button type="button" id="lsDl" disabled>下載這段錄音</button>
       </div>
       <div class="ls-hint">譜上數字＝跳到那裡　卡片：音名＝試聽、時間＝跳到那裡、弦格＝改位置、技法＝改搥勾滑推顫、－＋＝改半音、✕＝刪（✎＝手動改過，重抓不會蓋掉）　整段換把位：先設 A-B 就只移那一段，其他音留在原位（要全部重排按〔弦格全部改回自動〕）　淡色＝把握度低　自動存在這台裝置（有嵌入影片時不存聲音；沒影片時錄音存在這台瀏覽器）</div>
-      <div class="ls-hint">怎麼用：載入影片 → 播到要扒的段落前 → 錄音（選「這個分頁」、勾分享音訊）→ 停止 → 抓音。最長 5 分鐘；中途暫停、拖動都會自動對時。電腦裡的影片或音檔直接按〔載入影片或音檔〕，不用錄音。</div>
+      <div class="ls-hint">怎麼用（電腦的 Chrome／Edge）：載入影片 → 播到要扒的段落前 → 錄音（選「這個分頁」、勾分享音訊）→ 停止 → 抓音。最長 5 分鐘；中途暫停、拖動都會自動對時。自己的影片檔或音檔直接按〔載入影片或音檔〕，不用錄音；手機只能用這個方法。</div>
       <div class="ls-hint">資訊卡出現「⚠ 僅供參考」＝這段主奏可能被樂團蓋住，抓到的音把握度普遍偏低，結果只能當參考；換一段主奏比較清楚的地方，或把音域改成「主奏」再抓一次。</div>
       <div class="ls-hint">評分和雜音（只有自己單獨彈的錄音才準）：譜上有紫色底線的音＝撥那個音的時候旁邊的弦也響了一下，點它看是哪條弦；資訊卡的〔雜音 N ▶〕一個一個跳過去聽。分數＝乾淨度（沒有雜音的音佔幾成）七成＋音準（推弦有沒有推到、長音有沒有偏）三成，點分數看算法。有伴奏時不標雜音。</div>
       <div class="ls-hint ls-local" id="lsLocal" hidden>錄音只存在這台電腦的瀏覽器，不會上傳</div>
-      <div class="ls-hint">抓得不準時，把檔案放到 G:\電吉他\測試音檔\，方便除錯（存在你自己的電腦，不會上傳）</div>
       <div class="ls-notes" id="lsNotes"></div>
     </details>
     <div class="ls-edit" id="lsEdit" role="dialog" aria-label="改這個音" hidden></div>
@@ -1622,6 +1786,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         if (m !== 'audio') audio.pause();
         if (m !== 'file') vid.pause();
         $('lsCtrl').hidden = !m;
+        if (m !== 'file') $('lsRec').hidden = !canRecTab();
         applyVol();
         if (m && /^貼網址/.test($('lsRecSt').textContent)) recMsg('');   // 一開始的提示：載入東西後就收掉
         $('lsLocal').hidden = !(m === 'audio' && st.hasAudio);
@@ -1637,7 +1802,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         [audio, vid].forEach(function (e) { e.volume = v / 100; e.muted = m; });
         if (ytReady && yt.setVolume) { yt.setVolume(v); if (m) yt.mute(); else yt.unMute(); }
         $('lsVol').value = String(st.vol); $('lsVol').disabled = $('lsMute').disabled = volLock;
-        $('lsVolV').textContent = st.mute ? '靜音' : st.vol + '%'; $('lsMute').textContent = st.mute || !st.vol ? '🔇' : '🔊'; $('lsMute').setAttribute('aria-pressed', st.mute ? 'true' : 'false');
+        $('lsVolV').textContent = st.mute ? '靜音' : st.vol + '%'; $('lsMute').classList.toggle('off', st.mute || !st.vol); $('lsMute').setAttribute('aria-pressed', st.mute ? 'true' : 'false');
       }
       const volSet = function () { try { localStorage.setItem(VOL, JSON.stringify({ v: st.vol, m: st.mute ? 1 : 0 })); } catch (e) { } applyVol(); };
       $('lsVol').addEventListener('input', function () { st.vol = +this.value; if (st.vol) st.mute = false; volSet(); });
@@ -1764,7 +1929,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         const id = v.id;
         (old && old.audio ? restoreAudio(id) : Promise.resolve(false)).then(function (got) {
           if (st.id !== id) return;
-          if (got) { st.ext = true; $('lsYtOpen').hidden = false; recMsg('這支影片不能嵌入：已載回上次的錄音，播放用錄音。要重錄：〔新分頁開影片〕→〔錄音〕'); return; }
+          if (got) { st.ext = true; $('lsYtOpen').hidden = false; recMsg('這支影片不能嵌入：已載回上次的錄音，播放用錄音。' + (canRecTab() ? '要重錄：〔新分頁開影片〕→〔錄音〕' : '')); return; }
           if (old && old.audio) status('這首的錄音沒找到（可能被瀏覽器清掉了），只載回譜');
           openPlayer(v, old);
         });
@@ -1779,7 +1944,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
       function openPlayer(v, old) {
         loadYtApi().then(function () {
           setMode('video');
-          const ready = old ? '已載回紀錄；要再抓別段：播到那裡前按〔錄音〕' : '播到要扒的段落前，按〔錄音〕';
+          const ready = !canRecTab() ? (old ? '已載回紀錄；' : '') + '影片可以播、可以放慢；要抓音請按〔載入影片或音檔〕' : old ? '已載回紀錄；要再抓別段：播到那裡前按〔錄音〕' : '播到要扒的段落前，按〔錄音〕';
           if (yt) { ytReady = false; yt.cueVideoById({ videoId: v.id, startSeconds: v.start }); ytReady = true; applyVol(); recMsg(ready); return; }
           yt = new YT.Player('lsYtPlayer', {
             videoId: v.id, playerVars: { playsinline: 1, start: v.start, rel: 0 },
@@ -1788,12 +1953,12 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
               onError: function (e) {
                 if (e.data === 101 || e.data === 150 || e.data === 153 || e.data === 100) {
                   setMode(audio.src ? 'audio' : ''); st.ext = true; $('lsYtOpen').hidden = false;
-                  recMsg('這支影片不能嵌入：按〔新分頁開影片〕播放，再按〔錄音〕選那個分頁、勾分享音訊');
+                  recMsg('這支影片不能嵌入：按〔新分頁開影片〕播放' + (canRecTab() ? '，再按〔錄音〕選那個分頁、勾分享音訊' : '；要抓音請按〔載入影片或音檔〕'));
                 } else recMsg('影片載入失敗（錯誤 ' + e.data + '）');
               }
             }
           });
-        }).catch(function (e) { recMsg(e.message + '：可以改用〔上傳音檔〕'); });
+        }).catch(function (e) { recMsg(e.message + '：可以改用〔載入影片或音檔〕'); });
       }
       $('lsYtLoad').addEventListener('click', function () { loadVideo($('lsYt').value); });
       $('lsYtOpen').addEventListener('click', function () {
@@ -1801,7 +1966,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         if (!u) { recMsg('只接受 youtube.com／youtu.be 的網址'); return; }
         window.open(u, '_blank', 'noopener');
         st.ext = true;
-        recMsg('影片開好後回到這裡，按〔錄音〕，選那個分頁、勾分享音訊');
+        if (canRecTab()) recMsg('影片開好後回到這裡，按〔錄音〕，選那個分頁、勾分享音訊');
       });
 
       // ---------- 載入電腦裡的影片或音檔：key＝檔名＋大小；音檔存進 IndexedDB，影片檔太大不存（重新整理後要重選同一個檔） ----------
@@ -1812,7 +1977,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
       // shortcut: 超過 15 分鐘或 1 GB 的影片不整支解碼（解碼後的聲音會吃掉好幾百 MB 記憶體、可能讓分頁當掉），改用〔錄音〕只錄要的那段
       const VMAX_SEC = 15 * 60, VMAX_BYTES = 1e9;
       const vTooBig = function (why) {
-        status('');
+        status(''); $('lsRec').hidden = false;
         recMsg('這支影片' + why + '，沒辦法整支讀進來抓音。影片照樣能播：播到要扒的段落前按〔錄音〕，會直接錄這支影片的聲音（最長 5 分鐘），停止後再按〔抓音〕。');
       };
       $('lsFileBtn').addEventListener('click', function () { $('lsFile').click(); });
@@ -1898,6 +2063,12 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         return !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && window.MediaRecorder);
       }
       let rec = null;
+      // 錄不到分頁聲音的裝置（手機、Safari、Firefox）：先講清楚，主按鈕換成載入檔案、排到最前面
+      if (!canRecTab()) {
+        $('lsNoRec').textContent = (/iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent) ? '手機' : '這個瀏覽器') + '不能錄 YouTube 聲音，請載入影片檔或音檔';
+        $('lsNoRec').hidden = false; $('lsRec').hidden = true; recMsg('貼網址只能播影片；要抓音請按〔載入影片或音檔〕');
+        $('lsFileBtn').classList.add('ls-go'); $('lsYtLoad').classList.remove('ls-go'); $('lsYt').before($('lsFileBtn'));
+      }
       $('lsRec').addEventListener('click', function () {
         if (rec) { rec.stop(); return; }
         if (st.mode === 'file') {
@@ -1907,7 +2078,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
           if (!tr.length) { recMsg('這支影片抓不到聲音軌'); return; }
           startRec(new MediaStream(tr), true); return;
         }
-        if (!canRecTab()) { recMsg('錄分頁聲音只能用桌機 Chrome／Edge；可以改用上傳音檔'); return; }
+        if (!canRecTab()) { recMsg('錄分頁聲音只能用桌機 Chrome／Edge；可以改用〔載入影片或音檔〕'); return; }
         const here = st.mode === 'video' && ytReady && !st.ext;
         // 沒影片時譜的時間是對著錄音的：重錄＝取代舊錄音，舊譜（含手動改的）對不上新錄音，要一起清
         if (!here && st.id && (st.hasAudio || st.notes.length) && !window.confirm('重錄會取代這首的舊錄音；舊的譜（包括手動改的音）時間是對著舊錄音的，會一起清掉。確定重錄？')) return;
@@ -1960,7 +2131,11 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
       }
 
       // ---------- 波形（錄音秒）：拖曳＝選抓音範圍（同時設 A-B），點一下＝跳到那裡 ----------
-      const cv = $('lsWave');
+      const cv = $('lsWave'), col = {};
+      // canvas 不吃 CSS 變數：先讀出來，換主題時重讀、重畫
+      function readCol() { const s = getComputedStyle(document.documentElement); ['fg', 'dim', 'bar', 'on', 'grid', 'gridfg', 'play', 'ab', 'man', 'link'].forEach(function (k) { col[k] = s.getPropertyValue('--ls-' + k).trim(); }); }
+      readCol();
+      document.addEventListener('guitar:theme', function () { readCol(); draw(); });
       function draw() {
         drawPitch();
         if (!st.mono || cv.hidden) return;
@@ -1974,21 +2149,21 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         }
         const g = cv.getContext('2d'), X = function (t) { return t / st.dur * W; };
         g.clearRect(0, 0, W, H);
-        g.fillStyle = 'rgba(42,58,92,0.55)';   // 暗底＝沒對到影片（暫停中）
+        g.fillStyle = col.grid; g.globalAlpha = 0.55;   // 暗底＝沒對到影片（暫停中）
         let last = 0; st.map.forEach(function (s) { if (s.r0 > last) g.fillRect(X(last), 0, X(s.r0) - X(last), H); last = Math.max(last, s.r1); });
         if (st.map.length && last < st.dur) g.fillRect(X(last), 0, X(st.dur) - X(last), H);
-        g.fillStyle = 'rgba(245,166,35,0.18)'; g.fillRect(X(st.ra), 0, Math.max(1, X(st.rb) - X(st.ra)), H);
-        g.fillStyle = '#5d7bb0';
+        g.fillStyle = col.on; g.globalAlpha = 0.18; g.fillRect(X(st.ra), 0, Math.max(1, X(st.rb) - X(st.ra)), H); g.globalAlpha = 1;
+        g.fillStyle = col.bar;
         for (let x = 0; x < W; x++) { const h = st.peaks[x] * (H / 2 - 2); g.fillRect(x, H / 2 - h, 1, Math.max(1, h * 2)); }
-        g.fillStyle = '#f5a623';
+        g.fillStyle = col.on;
         st.view.forEach(function (n) { const r = unmapT(st.map, n.t); if (r != null) g.fillRect(X(r), 0, Math.max(1, dpr), H * 0.18); });
         const pr = M.ok() ? unmapT(st.map, M.time()) : null;
-        if (pr != null) { g.fillStyle = '#ff5252'; g.fillRect(X(pr), 0, Math.max(1, 2 * dpr), H); }
+        if (pr != null) { g.fillStyle = col.play; g.fillRect(X(pr), 0, Math.max(1, 2 * dpr), H); }
         // 沒影片（播錄音）：波形就是畫面，標 A、B 和播放位置
         if (st.mode === 'audio') {
           g.font = Math.round(12 * dpr) + 'px system-ui,sans-serif'; g.textBaseline = 'top';
-          if (st.b > st.a) { g.fillStyle = '#4caf50'; [['A', st.a], ['B', st.b]].forEach(function (x) { g.fillRect(X(x[1]), 0, Math.max(1, dpr), H); g.fillText(x[0], X(x[1]) + 3 * dpr, H - 16 * dpr); }); }
-          if (pr != null) { const s = clock(pr) + '／' + clock(st.dur), w = g.measureText(s).width; g.fillStyle = '#fff'; g.fillText(s, Math.max(2 * dpr, Math.min(X(pr) + 5 * dpr, W - w - 4 * dpr)), 4 * dpr); }
+          if (st.b > st.a) { g.fillStyle = col.ab; [['A', st.a], ['B', st.b]].forEach(function (x) { g.fillRect(X(x[1]), 0, Math.max(1, dpr), H); g.fillText(x[0], X(x[1]) + 3 * dpr, H - 16 * dpr); }); }
+          if (pr != null) { const s = clock(pr) + '／' + clock(st.dur), w = g.measureText(s).width; g.fillStyle = col.fg; g.fillText(s, Math.max(2 * dpr, Math.min(X(pr) + 5 * dpr, W - w - 4 * dpr)), 4 * dpr); }
         }
       }
       window.addEventListener('resize', function () { st.peaks = null; draw(); });
@@ -2131,7 +2306,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
       }
       $('lsGo').addEventListener('click', function () {
         if (st.busy) return;
-        if (!st.mono) { status(st.mode === 'file' ? '這支影片沒有整支讀進來：播到要扒的段落前按〔錄音〕，錄好再抓音' : st.notes.length ? '這是載回的紀錄，沒有聲音；要重抓請先錄音' : '先錄音或載入影片／音檔'); return; }
+        if (!st.mono) { status(st.mode === 'file' ? '這支影片沒有整支讀進來：播到要扒的段落前按〔錄音〕，錄好再抓音' : st.notes.length ? '這是載回的紀錄，沒有聲音；要重抓請先' + (canRecTab() ? '錄音' : '按〔載入影片或音檔〕') : canRecTab() ? '先錄音或載入影片／音檔' : '先按〔載入影片或音檔〕'); return; }
         if (st.rb - st.ra > 300.05) { status('一次最多 5 分鐘：把 A-B 設短一點，或在波形上拖曳選小一點'); return; }
         const iv = vRanges(st.map, st.ra, st.rb);
         if (!iv.length) { status('選的這段影片沒在播（暫停中錄的），換一段'); return; }
@@ -2367,7 +2542,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         const t0 = now - span / 3, t1 = t0 + span, X = function (t) { return (t - t0) / span * W; };
         g.clearRect(0, 0, W, H);
         g.font = Math.round(11 * dpr) + 'px Consolas,Menlo,monospace'; g.textBaseline = 'middle';
-        if (!st.pc.length && !st.view.length) { g.fillStyle = '#a9b6cc'; g.fillText('抓音後，這裡會畫出音高線：推弦的爬升、顫音的抖動都看得到', 10 * dpr, H / 2); st.pv = null; return; }
+        if (!st.pc.length && !st.view.length) { g.fillStyle = col.dim; g.fillText('抓音後，這裡會畫出音高線：推弦的爬升、顫音的抖動都看得到', 10 * dpr, H / 2); st.pv = null; return; }
         // 縱軸範圍：畫面裡的音和音高線，上下留 1.5 個半音、至少 8 個半音；還裝得下就不動（播放時才不會一直跳）
         let lo = Infinity, hi = -Infinity;
         const vis = [], visI = []; st.view.forEach(function (n, i) { if (n.t + n.dur >= t0 && n.t <= t1) { vis.push(n); visI.push(i); } });
@@ -2382,24 +2557,25 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         const Y = function (m) { return H - (m - lo) / (hi - lo) * H; }, rowH = H / (hi - lo);
         for (let m = lo + 1; m < hi; m++) {
           const nat = [0, 2, 4, 5, 7, 9, 11].indexOf(m % 12) >= 0;
-          g.fillStyle = nat ? 'rgba(42,58,92,0.9)' : 'rgba(42,58,92,0.4)'; g.fillRect(0, Math.round(Y(m)), W, 1);
+          g.fillStyle = col.grid; g.globalAlpha = nat ? 0.9 : 0.4; g.fillRect(0, Math.round(Y(m)), W, 1); g.globalAlpha = 1;
           // 格子太擠時 F、B 不標（它們跟 E、C 只差半音，字會疊在一起）
-          if (rowH >= 13 * dpr || (nat && (rowH >= 11 * dpr || (m % 12 !== 5 && m % 12 !== 11)))) { g.fillStyle = '#6f82a6'; g.fillText(noteName(m), 3 * dpr, Y(m)); }
+          if (rowH >= 13 * dpr || (nat && (rowH >= 11 * dpr || (m % 12 !== 5 && m % 12 !== 11)))) { g.fillStyle = col.gridfg; g.fillText(noteName(m), 3 * dpr, Y(m)); }
         }
-        if (st.b > st.a) { g.fillStyle = 'rgba(76,175,80,0.10)'; g.fillRect(X(st.a), 0, X(st.b) - X(st.a), H); }
+        if (st.b > st.a) { g.fillStyle = col.ab; g.globalAlpha = 0.1; g.fillRect(X(st.a), 0, X(st.b) - X(st.a), H); g.globalAlpha = 1; }
         // 音符：橫條＝按的那一格的音；推弦再畫一條虛線在目標音高；上面寫譜上的記號
         vis.forEach(function (n, k) {
           const i = visI[k], p = st.path[i], low = isLow(n, st.thr), x = X(n.t), w = Math.max(2 * dpr, X(n.t + n.dur) - x), b = n.bend || n.prebend || 0;
-          g.fillStyle = n.pos || n.man || n.tman ? 'rgba(255,138,101,' + (low ? 0.25 : 0.6) + ')' : 'rgba(245,166,35,' + (low ? 0.2 : 0.55) + ')';
+          g.fillStyle = n.pos || n.man || n.tman ? col.man : col.on; g.globalAlpha = low ? 0.25 : 0.6;
           g.fillRect(x, Y(n.midi) - 3 * dpr, w, 6 * dpr);
           if (b) { g.fillRect(x, Y(n.midi + b) - dpr, w, 2 * dpr); }
-          g.fillStyle = low ? 'rgba(232,237,246,0.4)' : '#e8edf6';
+          g.fillStyle = col.fg; g.globalAlpha = low ? 0.6 : 1;
           if (p) g.fillText(art(n) + token(n, p), x, Y(n.midi + b) - 10 * dpr);
+          g.globalAlpha = 1;
         });
-        g.strokeStyle = '#7ee0ff'; g.lineWidth = 2 * dpr; g.lineJoin = 'round'; g.beginPath();
+        g.strokeStyle = col.link; g.lineWidth = 2 * dpr; g.lineJoin = 'round'; g.beginPath();
         each(function (p, u, j0, j1) { let pen = false; for (let j = j0; j <= j1; j++) { if (!p.m[j]) { pen = false; continue; } const x = X(p.t + j * u), y = Y(p.m[j] / 100); if (pen) g.lineTo(x, y); else g.moveTo(x, y); pen = true; } });
         g.stroke();
-        g.fillStyle = '#ff5252'; g.fillRect(X(now) - dpr, 0, 2 * dpr, H);
+        g.fillStyle = col.play; g.fillRect(X(now) - dpr, 0, 2 * dpr, H);
         st.pv = { t0: t0, t1: t1, lo: lo, hi: hi, now: now, xNow: X(now) / dpr, w: pcv.clientWidth, h: pcv.clientHeight };   // 測試看這個
       }
       // 點音高線＝跳到那裡；播放中每一格畫面重畫（捲動才順）

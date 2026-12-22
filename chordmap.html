@@ -1,59 +1,209 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-page="chordmap">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
   <title>和弦地圖｜吉他指法庫</title>
+  <script id="cmShell">
+/* v15 外殼：前半（主題）要放在 <head>、畫面出來前就跑；後半（導覽）等 body 有了才插。整支放 <head> 也可以。 */
+(function () {
+  'use strict';
+  const KEY = 'guitar_theme', root = document.documentElement, mq = window.matchMedia('(prefers-color-scheme: dark)');
+  let mem = null;   // 瀏覽器不給用 localStorage 時，至少這一頁記得住
+  function saved() {
+    try { mem = localStorage.getItem(KEY) || mem; } catch (e) { }
+    return mem === 'light' || mem === 'dark' ? mem : null;
+  }
+  function sync() {
+    const t = saved() || (mq.matches ? 'dark' : 'light');
+    if (root.dataset.theme === t) return;
+    root.dataset.theme = t;
+    document.dispatchEvent(new CustomEvent('guitar:theme', { detail: t }));
+  }
+  function setTheme(t) {
+    if (t !== 'light' && t !== 'dark') return;
+    mem = t;
+    try { localStorage.setItem(KEY, t); } catch (e) { }
+    sync();
+  }
+  window.GuitarShell = {
+    theme: function () { return root.dataset.theme; },
+    setTheme: setTheme,
+    toggleTheme: function () { setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark'); }
+  };
+  mq.addEventListener('change', sync);
+  window.addEventListener('storage', function (e) { if (e.key === KEY) sync(); });
+  window.addEventListener('pageshow', sync);   // 從扒譜頁切了主題再按上一頁回來
+  sync();
+})();
+/*==SHELL:REST==*/
+(function () {
+  'use strict';
+  const NAV = [['today', '今天'], ['course', '課程'], ['phrase', '樂句'], ['tools', '工具']];
+  const page = document.documentElement.dataset.page || 'index', vp = document.getElementById('v-practice'), links = {};
+  let route = '';
+  let cur = page === 'index' ? 'today' : 'tools';
+  function mark(name) {
+    route = name;
+    if (name === 'tool') name = 'tools';
+    if (name === 'practice' || name === 'quiz') name = vp && vp.dataset.from === 'today' ? 'today' : 'course';   // today.js 記從哪裡進來的
+    if (name === 'phrase' && vp && vp.dataset.from === 'today') name = 'today';   // 從今天清單進來的那一句
+    if (links[name]) cur = name;
+    NAV.forEach(function (n) {
+      if (!links[n[0]]) return;
+      if (n[0] === cur) links[n[0]].setAttribute('aria-current', 'page');
+      else links[n[0]].removeAttribute('aria-current');
+    });
+  }
+  function el(tag, props, kids) {
+    const e = Object.assign(document.createElement(tag), props);
+    (kids || []).forEach(function (k) { e.appendChild(k); });
+    return e;
+  }
+  function mount() {
+    const base = page === 'index' ? '' : 'index.html';
+    const nav = el('nav', { id: 'gNav' }, NAV.map(function (n) {
+      return links[n[0]] = el('a', { href: base + '#' + n[0], textContent: n[1] });
+    }));
+    nav.setAttribute('aria-label', '主選單');
+    const btn = el('button', { id: 'gTheme', type: 'button' });
+    function label() {
+      const to = window.GuitarShell.theme() === 'dark' ? '淺色' : '深色';
+      btn.textContent = to;
+      btn.setAttribute('aria-label', '換成' + to);
+    }
+    btn.addEventListener('click', window.GuitarShell.toggleTheme);
+    document.addEventListener('guitar:theme', label);
+    label();
+    document.body.prepend(el('header', { className: 'g-top' }, [el('a', { className: 'g-name', href: base + '#today', textContent: '吉他指法庫' }), nav, btn]));
+    mark(page === 'index' ? location.hash.slice(1).split('/')[0] : 'tools');
+  }
+  if (vp) {
+    document.addEventListener('guitar:route', function (e) { mark(e.detail && e.detail.name); });
+    new MutationObserver(function () { mark(route); }).observe(vp, { attributes: true, attributeFilter: ['data-from'] });   // today.js 可能比導覽晚設
+  }
+  if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
+})();
+  </script>
   <style>
-    /* v8 去 Capo 移調（tab1 底部）：只用站上原本的棕色系；頁面沒有暗色版，這塊固定亮色、表單元件不跟系統變暗 */
-    .capo-tool { color-scheme: light; max-width: 1100px; margin: 20px auto 0; background: #fff; color: #3e2723; border-radius: 10px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-    .capo-tool h3 { margin: 0 0 10px; color: #5d4037; font-size: 16px; }
-    .capo-tool textarea { width: 100%; min-height: 160px; padding: 10px; border: 1px solid #d7ccc8; border-radius: 6px; background: #faf8f5; color: #3e2723;
-      font: 14px/1.5 Consolas, Menlo, 'Courier New', monospace; resize: vertical; }
-    .capo-tool textarea:focus { outline: none; border-color: #8d6e63; background: #fff; }
+
+    /* ==================== v15 主題與外殼（theme.css：三頁共用） ====================
+       變數名稱固定，淺／深各一套；SVG 也用這些變數上色，切換不用重畫。
+       --g-bd-fg＝指板「外面」（卡片上）的格數字、弦名；要寫在指板「裡面」的字用 --g-bd-in。 */
+    :root, :root[data-theme="light"] {
+      color-scheme: light;
+      --g-bg: #f5f0e6; --g-card: #ffffff; --g-card2: #faf8f5; --g-line: #d7ccc8;
+      --g-fg: #3e2723; --g-dim: #75574c;
+      --g-acc: #6d4c41; --g-acc-fg: #ffffff; --g-hi: #9a4a00;
+      --g-ok: #2e7d32; --g-bad: #c62828; --g-shadow: 0 2px 8px rgba(62,39,35,0.10);
+      --g-bd-bg: #3e2723; --g-bd-line: #cbbdb6; --g-bd-fg: #75574c; --g-bd-in: #e6dbd6;
+      --g-dot-root: #d32f2f; --g-dot-root-fg: #ffffff;
+      --g-dot-chord: #ffb300; --g-dot-chord-fg: #3e2723;
+      --g-dot-scale: #efebe9; --g-dot-scale-fg: #3e2723;
+      --g-dot-accent: #7e57c2; --g-dot-accent-fg: #ffffff;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --g-bg: #0b1322; --g-card: #13203a; --g-card2: #1b2b4b; --g-line: #35486f;
+      --g-fg: #e8edf6; --g-dim: #a9b6cc;
+      --g-acc: #f5a623; --g-acc-fg: #1a1205; --g-hi: #ffcf70;
+      --g-ok: #7ed389; --g-bad: #ff8a80; --g-shadow: 0 2px 10px rgba(0,0,0,0.35);
+      --g-bd-bg: #070c16; --g-bd-line: #7486aa; --g-bd-fg: #a9b6cc; --g-bd-in: #c3cee2;
+      --g-dot-root: #d93636; --g-dot-root-fg: #ffffff;
+      --g-dot-chord: #f5a623; --g-dot-chord-fg: #1a1205;
+      --g-dot-scale: #cdd8ec; --g-dot-scale-fg: #0b1322;
+      --g-dot-accent: #8458cf; --g-dot-accent-fg: #ffffff;
+    }
+    :root { --g-top-h: 44px; --g-nav-h: 0px; }
+    :root[data-theme] {   /* 扒譜、和弦地圖原本的變數接過來 */
+      --ls-bg: var(--g-bg); --ls-card: var(--g-card); --ls-line: var(--g-line); --ls-fg: var(--g-fg);
+      --ls-dim: var(--g-dim); --ls-acc: var(--g-acc); --ls-acc2: var(--g-hi);
+    }
+    @media (max-width: 759.98px) { :root { --g-nav-h: calc(52px + env(safe-area-inset-bottom, 0px)); } }
+
+    /* 底色、字色、讓出上下導覽的高度 */
+    html { background: var(--g-bg); scroll-padding: calc(var(--g-top-h) + 8px) 0 calc(var(--g-nav-h) + 8px); }
+    body { background: var(--g-bg); color: var(--g-fg); padding-top: calc(var(--g-top-h) + 12px); padding-bottom: calc(var(--g-nav-h) + 20px); }
+
+    /* 原站共用元件（:where 不加特異度，各線自己的樣式照樣蓋得過） */
+    :where([data-page="index"]) h2 { color: var(--g-fg); }
+    :where([data-page="index"]) select, :where([data-page="index"]) input { background: var(--g-card2); color: var(--g-fg); border-color: var(--g-line); }
+    :where([data-page="index"]) select:focus, :where([data-page="index"]) input:focus { background: var(--g-card); border-color: var(--g-acc); }
+    :where([data-page="index"]) button { background: var(--g-acc); color: var(--g-acc-fg); }
+    :where([data-page="index"]) button:hover { background: color-mix(in srgb, var(--g-acc) 85%, var(--g-fg)); }
+    a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--g-hi); outline-offset: 2px; }
+
+    /* 頂列＋導覽：手機導覽固定在底部，760px 以上跟站名同一列 */
+    .g-top { position: fixed; z-index: 60; top: 0; left: 0; right: 0; height: var(--g-top-h); display: flex; align-items: center; gap: 8px; padding: 0 12px;
+      box-sizing: border-box; background: var(--g-card); color: var(--g-fg); box-shadow: 0 1px 0 var(--g-line); font: 15px/1.2 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif; }
+    .g-top a { display: flex; align-items: center; justify-content: center; color: var(--g-dim); text-decoration: none; }
+    .g-top .g-name { height: 100%; font-weight: bold; color: var(--g-fg); white-space: nowrap; }
+    #gNav { display: flex; height: 100%; margin-left: 12px; }
+    #gNav a { box-sizing: border-box; min-width: 72px; padding: 0 12px; border-bottom: 3px solid transparent; border-top: 3px solid transparent; }
+    #gNav a:hover { color: var(--g-fg); }
+    #gNav a[aria-current="page"] { color: var(--g-hi); font-weight: bold; border-bottom-color: var(--g-hi); }
+    .g-top a:focus-visible, .g-top button:focus-visible { outline-offset: -3px; }
+    .g-top #gTheme { margin-left: auto; height: 100%; min-width: 56px; padding: 0 10px; border: 0; border-radius: 0; background: transparent; color: var(--g-dim); font: inherit; cursor: pointer; transform: none; }
+    .g-top #gTheme:hover { color: var(--g-fg); }
+    @media (max-width: 759.98px) {
+      #gNav { box-sizing: border-box; position: fixed; left: 0; right: 0; bottom: 0; height: var(--g-nav-h); margin: 0; padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--g-card); box-shadow: 0 -1px 0 var(--g-line); }
+      #gNav a { flex: 1 1 0; min-width: 0; padding: 0 4px; border-bottom-color: transparent; }
+      #gNav a[aria-current="page"] { border-bottom-color: transparent; border-top-color: var(--g-hi); }
+    }
+    @media print { .g-top { display: none; } }
+
+    /* v8 去 Capo 移調（首頁 #tool/8；和弦地圖頁也借用和弦圖樣式）：顏色跟 theme.css 走，和弦名固定用藍色系 */
+    :root { --cp-ch: #1e5aa8; }
+    :root[data-theme="dark"] { --cp-ch: #8ab8ff; }
+    .capo-tool { max-width: 1100px; margin: 0 auto; background: var(--g-card); color: var(--g-fg); border-radius: 10px; padding: 16px; box-shadow: var(--g-shadow); }
+    .capo-tool h3 { margin: 0 0 10px; color: var(--g-fg); font-size: 18px; }
+    .capo-tool textarea { width: 100%; min-height: 160px; padding: 10px; border: 1px solid var(--g-line); border-radius: 6px; background: var(--g-card2); color: var(--g-fg);
+      font: 16px/1.5 Consolas, Menlo, 'Courier New', monospace; resize: vertical; }
+    .capo-tool textarea::placeholder { color: var(--g-dim); opacity: 1; }
     .cp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
-    .cp-row button { background: #fff; color: #6d4c41; border: 1px solid #d7ccc8; }
-    .cp-row button:hover { background: #6d4c41; color: #fff; border-color: #6d4c41; }
-    .cp-row .cp-go { background: #8d6e63; color: #fff; border-color: #8d6e63; }
-    .cp-row .cp-go:hover { background: #6d4c41; }
-    .cp-capo { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: #5d4037; }
-    .cp-capo input { width: 64px; }
-    .cp-status { font-size: 13px; color: #8d6e63; }
+    .cp-row button, .cp-capo input { min-height: 44px; font-size: 16px; }
+    .cp-row button { background: var(--g-card2); color: var(--g-fg); border: 1px solid var(--g-line); }
+    .cp-row button:hover { background: var(--g-card); border-color: var(--g-hi); }
+    .cp-row .cp-go { min-width: 96px; background: var(--g-acc); color: var(--g-acc-fg); border-color: var(--g-acc); font-weight: bold; }
+    .cp-row .cp-go:hover { background: color-mix(in srgb, var(--g-acc) 85%, var(--g-fg)); }
+    .cp-capo { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; color: var(--g-fg); }
+    .cp-capo input { width: 72px; background: var(--g-card2); color: var(--g-fg); border-color: var(--g-line); }
+    .cp-status { font-size: 14px; color: var(--g-dim); }
     .cp-out { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
-    .cp-sheet { flex: 1 1 420px; min-width: 0; max-width: 100%; overflow-x: auto; background: #faf8f5; border: 1px solid #ece5e0; border-radius: 8px; padding: 10px 12px;
-      font: 15px/1.45 Consolas, Menlo, 'Courier New', monospace; color: #3e2723; }
+    .cp-sheet { flex: 1 1 420px; min-width: 0; max-width: 100%; overflow-x: auto; background: var(--g-card2); border: 1px solid var(--g-line); border-radius: 8px; padding: 10px 12px;
+      font: 15px/1.45 Consolas, Menlo, 'Courier New', monospace; color: var(--g-fg); }
     .cp-ln { white-space: pre; min-height: 1.45em; }
     .cp-w { display: inline-block; width: 2ch; text-align: center; }   /* 中日文一字佔 2 欄，跟和弦行的欄位對齊 */
-    .cp-ch { color: #1e5aa8; font-weight: bold; }
+    .cp-ch { color: var(--cp-ch); font-weight: bold; }
     .cp-bad { background: #fff176; color: #3e2723; outline: 1px solid #f9a825; }
     .cp-grid { flex: 0 1 330px; display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; }
-    .cp-dg { display: block; background: #fff; }
-    .cp-dg-name { font: bold 13px 'Segoe UI', sans-serif; fill: #3e2723; }
-    .cp-dg-ln { stroke: #5d4037; }
-    .cp-dg-fr { font: 10px 'Segoe UI', sans-serif; fill: #6d4c41; }
-    .cp-dg-mk { font: 11px 'Segoe UI', sans-serif; fill: #5d4037; }
-    .cp-dg-open { fill: none; stroke: #5d4037; stroke-width: 1.3; }
+    .cp-dg { display: block; background: var(--g-card); }
+    .cp-dg-name { font: bold 13px 'Segoe UI', sans-serif; fill: var(--g-fg); }
+    .cp-dg-ln { stroke: var(--g-dim); }
+    .cp-dg-fr { font: 10px 'Segoe UI', sans-serif; fill: var(--g-dim); }
+    .cp-dg-mk { font: 11px 'Segoe UI', sans-serif; fill: var(--g-fg); }
+    .cp-dg-open { fill: none; stroke: var(--g-fg); stroke-width: 1.3; }
     .cp-dg-fg { font: bold 9px 'Segoe UI', sans-serif; fill: #fff; stroke: #3e2723; stroke-width: 2px; paint-order: stroke; }
     @media (max-width: 600px) {
       .capo-tool { padding: 12px; }
       .cp-sheet { flex-basis: 100%; font-size: 13px; }
-      .cp-grid { flex-basis: 100%; }
+      .cp-row { display: grid; grid-template-columns: 1fr 1fr; }
+      .cp-capo input { flex: 1; min-width: 0; }
+      .cp-status { grid-column: 1 / -1; }
+      .cp-grid { flex-basis: 100%; justify-content: center; }
     }
-    /* 和弦地圖（獨立頁）：跟聽音扒譜同一套深藍黑底＋金橘強調；四種性質的顏色取自原站的手指色 */
-    :root { color-scheme: dark; --ls-bg: #0b1322; --ls-card: #13203a; --ls-line: #2a3a5c; --ls-fg: #e8edf6; --ls-dim: #a9b6cc; --ls-acc: #f5a623; --ls-acc2: #ffcf70;
-      --qM: #ffcf70; --qD: #ff7043; --qA: #ce93d8; --qm: #64b5f6; }
+    /* 和弦地圖（獨立頁）：底色、字色用 theme.css 的變數；四種性質的顏色淺深各一組（--q-fg＝填滿後上面的字） */
+    :root { --qM: #7a5c00; --qD: #bf360c; --qA: #7b2d9b; --qm: #1259a8; --q-fg: #fff; }
+    :root[data-theme="dark"] { --qM: #ffcf70; --qD: #ff7043; --qA: #ce93d8; --qm: #64b5f6; --q-fg: #1a1205; }
     * { box-sizing: border-box; }
     html, body { margin: 0; background: var(--ls-bg); color: var(--ls-fg); font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif; }
-    .ap-head { display: flex; align-items: center; gap: 16px; max-width: 1200px; margin: 0 auto; padding: 8px 16px 0; }
-    .ap-head h1 { margin: 0; font-size: 20px; line-height: 26px; color: var(--ls-acc); }
-    .ap-back { color: var(--ls-dim); text-decoration: none; font-size: 14px; white-space: nowrap; }
-    .ap-back:hover, .ap-back:focus-visible { color: var(--ls-acc2); }
     .cm-tool { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-start; max-width: 1200px; margin: 0 auto; padding: 8px 16px 24px; }
     .cm-map { flex: 0 1 600px; min-width: 0; }
     .cm-side { flex: 1 1 340px; min-width: 0; }
     .cm-hint { margin: 0 0 4px; min-height: 1.4em; font-size: 14px; color: var(--ls-dim); }
-    .cm-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--ls-dim); }
+    .cm-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; color: var(--ls-dim); }
+    .cm-legend h1 { margin: 0; font-size: 18px; line-height: 26px; color: var(--ls-acc2); }
     .cm-legend span { display: inline-flex; align-items: center; gap: 4px; }
     .cm-legend svg { width: 16px; height: 16px; }
     .cm-svg { display: block; width: 100%; height: auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
@@ -66,27 +216,27 @@
     .qD > :nth-child(2), .cm-legend .qD > * { stroke: var(--qD); }
     .qA > :nth-child(2), .cm-legend .qA > * { stroke: var(--qA); }
     .qm > :nth-child(2), .cm-legend .qm > * { stroke: var(--qm); }
-    .cm-node.dim { opacity: 0.22; }
+    .cm-node.dim > :nth-child(2) { stroke: var(--ls-dim); stroke-width: 1; stroke-opacity: 0.6; } .cm-node.dim text { fill: var(--ls-dim); font-weight: normal; }   /* 淡掉的還是能點，字要看得清楚 */
     .cm-node.on.qM > :nth-child(2) { fill: var(--qM); } .cm-node.on.qD > :nth-child(2) { fill: var(--qD); }
     .cm-node.on.qA > :nth-child(2) { fill: var(--qA); } .cm-node.on.qm > :nth-child(2) { fill: var(--qm); }
-    .cm-node.on text { fill: #1a1205; }
-    .cm-node.start > :nth-child(2), .cm-node.end > :nth-child(2) { stroke: #fff; stroke-width: 3.5; }
-    .cm-node.now > :nth-child(2) { stroke: #fff; stroke-width: 5; }
-    .cm-node:focus-visible > :nth-child(2) { stroke: #fff; stroke-dasharray: 3 2; }
+    .cm-node.on text { fill: var(--q-fg); }
+    .cm-node.start > :nth-child(2), .cm-node.end > :nth-child(2) { stroke: var(--ls-fg); stroke-width: 3.5; }
+    .cm-node.now > :nth-child(2) { stroke: var(--ls-fg); stroke-width: 5; }
+    .cm-node:focus-visible > :nth-child(2) { stroke: var(--ls-fg); stroke-width: 4; stroke-dasharray: 3 2; }
     .cm-e-next { fill: none; stroke: var(--ls-dim); stroke-width: 1.3; opacity: 0.7; }
     .cm-e-path { fill: none; stroke: var(--ls-acc); stroke-width: 3; }
     .cm-arrow { fill: var(--ls-dim); } .cm-arrow-p { fill: var(--ls-acc); }
     .cm-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
-    .cm-tool button, .cm-tool select { font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--ls-line); background: var(--ls-card); color: var(--ls-fg); cursor: pointer; }
+    .cm-tool button, .cm-tool select { font: inherit; font-size: 14px; min-height: 44px; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--ls-line); background: var(--ls-card); color: var(--ls-fg); cursor: pointer; }
     .cm-tool button:hover { border-color: var(--ls-acc); }
-    .cm-tool button:disabled { opacity: 0.45; cursor: default; }
-    .cm-tool .cm-go { background: var(--ls-acc); border-color: var(--ls-acc); color: #1a1205; font-weight: bold; }
-    .cm-volw { display: inline-flex; align-items: center; gap: 6px; }
-    .cm-volw input { width: 90px; accent-color: var(--ls-acc); }
+    .cm-tool .cm-go { background: var(--g-acc); border-color: var(--g-acc); color: var(--g-acc-fg); font-weight: bold; }
+    .cm-tool button:disabled { background: transparent; border-style: dashed; border-color: var(--ls-line); color: var(--ls-dim); font-weight: normal; cursor: default; }
+    .cm-tool #cmMute[aria-pressed="true"] { border-color: var(--ls-acc); color: var(--ls-acc2); background: var(--g-card2); }
+    .cm-volw input { width: 120px; height: 44px; margin: 0; accent-color: var(--ls-acc); }
     .cm-volv { width: 3.2em; font-size: 13px; color: var(--ls-dim); white-space: nowrap; }
     .cm-routes { display: flex; flex-direction: column; gap: 6px; }
     .cm-tool .cm-route { text-align: left; font-weight: bold; }
-    .cm-tool .cm-route.on { border-color: var(--ls-acc); color: var(--ls-acc2); background: #1c2a47; }
+    .cm-tool .cm-route.on { border-color: var(--ls-acc); color: var(--ls-acc2); background: var(--g-card2); }
     .cm-steps { margin: 10px 0 0; padding-left: 1.4em; font-size: 14px; line-height: 1.5; }
     .cm-steps li { margin-bottom: 2px; }
     .cm-steps b { color: var(--ls-acc2); margin-right: 8px; white-space: nowrap; }
@@ -95,25 +245,25 @@
     .cm-dg { border-radius: 8px; overflow: hidden; outline: 3px solid transparent; }
     .cm-dg.now { outline-color: var(--ls-acc); }
     @media (max-width: 600px) {
-      .ap-head, .cm-tool { padding-left: 8px; padding-right: 8px; }
+      .cm-tool { padding: 4px 8px 16px; gap: 8px; }
       .cm-map, .cm-side { flex-basis: 100%; }
+      .cm-svg { width: calc(100% + 16px); margin: 0 -8px; }   /* 圖用滿整個寬度，節點才夠大 */
+      .cm-side { display: flex; flex-direction: column; }
+      .cm-volw { order: 1; margin: 12px 0 0; }   /* 手機先看路線，音量放最後 */
     }
   </style>
 </head>
 <body>
-  <header class="ap-head">
-    <a class="ap-back" href="index.html">← 回吉他指法庫</a>
-    <h1>和弦地圖</h1>
-  </header>
   <main class="cm-tool" id="cmTool">
     <div class="cm-map">
-      <p class="cm-hint" id="cmHint" role="status"></p>
-      <div class="cm-legend" aria-label="圖例">
+      <div class="cm-legend">
+        <h1>和弦地圖</h1>
         <span><svg viewBox="-19 -19 38 38" class="qM"><circle r="16"/></svg>大三</span>
         <span><svg viewBox="-19 -19 38 38" class="qD"><polygon points="0,-18 18,0 0,18 -18,0"/></svg>屬七</span>
         <span><svg viewBox="-19 -19 38 38" class="qA"><polygon points="-8,-15 8,-15 17,0 8,15 -8,15 -17,0"/></svg>增三</span>
         <span><svg viewBox="-19 -19 38 38" class="qm"><rect x="-14" y="-14" width="28" height="28" rx="6"/></svg>小三</span>
       </div>
+      <p class="cm-hint" id="cmHint" role="status"></p>
       <svg id="cmSvg" class="cm-svg" viewBox="-195 -195 390 390" role="group" aria-label="和弦地圖：外圈到內圈是屬七、大三、增三、小三">
         <defs>
           <marker id="cmArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="cm-arrow"/></marker>
@@ -129,11 +279,11 @@
           <option value="2" selected>每個 2 秒</option>
           <option value="3">每個 3 秒</option>
         </select>
-        <span class="cm-volw"><button type="button" id="cmMute" aria-pressed="false" aria-label="靜音" title="靜音／取消靜音">🔊</button><input type="range" id="cmVol" min="0" max="100" step="1" value="100" aria-label="音量" title="音量"><span class="cm-volv" id="cmVolV">100%</span></span>
-      </div>
-      <div class="cm-row">
-        <button type="button" id="cmSwap">⇄ 交換起終點</button>
+        <button type="button" id="cmSwap" aria-label="交換起終點">⇄ 交換</button>
         <button type="button" id="cmClear">清除</button>
+      </div>
+      <div class="cm-row cm-volw">
+        <button type="button" id="cmMute" aria-pressed="false">靜音</button><input type="range" id="cmVol" min="0" max="100" step="1" value="100" aria-label="音量" title="音量"><span class="cm-volv" id="cmVolV">100%</span>
       </div>
       <div class="cm-routes" id="cmRoutes"></div>
       <ol class="cm-steps" id="cmSteps" hidden></ol>
@@ -924,7 +1074,7 @@
         $('cmPlay').disabled = !r;
         $('cmSwap').disabled = !st.t;
         $('cmClear').disabled = !st.s;
-        $('cmHint').textContent = !st.s ? '點一個和弦當起點，再點一個當終點' : !st.t ? st.s + ' 出發：亮起來的是下一步可以去的和弦；再點一個當終點' : r ? '' : '找不到路';
+        $('cmHint').textContent = !st.s ? '點一個和弦當起點，再點一個當終點' : !st.t ? st.s + ' 出發：亮的是下一步能去的，再點一個當終點' : r ? '' : '找不到路';
       }
 
       // ---------- 聲音：原站的做法（正弦波＋指數衰減），一個和弦從低音弦往高音弦刷 ----------
@@ -939,7 +1089,10 @@
       function fadeClose(c) {
         const t = c.currentTime;
         c.master.gain.cancelScheduledValues(t); c.master.gain.setValueAtTime(c.master.gain.value, t); c.master.gain.linearRampToValueAtTime(0, t + 0.015);
-        setTimeout(function () { if (c.state !== 'closed') c.close(); }, 40);   // 淡出 15ms＋餘裕；close 一定在淡完之後
+        setTimeout(function end() {   // 淡出 15ms＋餘裕；機器忙時音訊時鐘會落後，沒淡完就再等
+          if (c.state === 'running' && c.currentTime < t + 0.015) setTimeout(end, 40);
+          else if (c.state !== 'closed') c.close();
+        }, 40);
       }
       const midiHz = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
       function chordFreqs(id) {
@@ -988,7 +1141,6 @@
       function applyVol() {
         $('cmVol').value = String(st.vol);
         $('cmVolV').textContent = st.mute ? '靜音' : st.vol + '%';
-        $('cmMute').textContent = st.mute || !st.vol ? '🔇' : '🔊';
         $('cmMute').setAttribute('aria-pressed', st.mute ? 'true' : 'false');
       }
       function volSet() { try { localStorage.setItem(VOL, JSON.stringify({ v: st.vol, m: st.mute ? 1 : 0 })); } catch (e) { } applyVol(); }
