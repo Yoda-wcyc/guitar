@@ -10125,7 +10125,7 @@ window.COURSE = {
       add(panel, [h('div', { class: 'st-head' }, h('h2', { text: '課程' }), h('div', { class: 'st-meta', text: sum.text })),
         h('div', { class: 'ln-list' }, lines().filter(function (l) { return l.total; }).map(function (l) { return h('div', { class: 'ln-row', 'data-line': l.key }, h('b', { text: l.name }), stageBar(l), h('span', { text: l.done + '／' + l.total })); })),
         h('div', { class: 'cs-list' }, core.map(row)),
-        unit.length ? [h('h3', { class: 'week-head' }, '隨時可練 ', h('span', { text: '不算在 ' + sum.core + ' 週裡' })), h('div', { class: 'cs-list' }, unit.map(row))] : null,
+        unit.length ? [h('h3', { class: 'week-head' }, '隨時可練 ', h('span', { text: '每三天自動排一次，不算在 ' + sum.core + ' 週裡' })), h('div', { class: 'cs-list' }, unit.map(row))] : null,
         ext.length ? [h('h3', { class: 'week-head' }, '延伸 ', h('span', { text: '不算進核心進度' })), h('div', { class: 'cs-list' }, ext.map(row))] : null,
         dailyBox(COURSE.daily), window.GuitarToday && window.GuitarToday.ask ? askBtn : null]);
     }
@@ -12522,7 +12522,7 @@ window.COURSE = {
     const INTRO_WARM = '六條弦各撥幾下', NO_BPM = { review: '再檢查一次', apply: '不看步驟，自己做一遍' };   // 第 0 階段的暖身；今天的題沒有 BPM（調音、看圖）時的說法
 
     // ---------- 純函式（node 可測，不碰畫面） ----------
-    // 階段順序（同引擎 order()）：核心 → 延伸。start＝s0：第 0 階段放最前；start＝後面的核心階段：從它開始，跳過的接在核心最後。右手節奏（unit）不排
+    // 階段順序（同引擎 order()）：核心 → 延伸。start＝s0：第 0 階段放最前；start＝後面的核心階段：從它開始，跳過的接在核心最後。右手節奏（unit）不在這個順序裡，由 plan 每三天排一次
     function stagesOf(course, start) {
       const s = (course && course.stages) || [], pick = function (k) { return s.filter(function (x) { return x[k]; }); };
       const core = s.filter(function (x) { return !x.extension && !x.intro && !x.unit; }), i = Math.max(0, core.findIndex(function (x) { return x.id === start; }));
@@ -12546,6 +12546,18 @@ window.COURSE = {
     function isNew(pr, st, e) { return !!e.added && ((pr || {}).kept || []).indexOf(st.id) >= 0 && !((pr.ex || {})[e.id] || {}).done; }   // 保留過關的階段裡還沒做的新題（同引擎）
     function oldest(list, dateOf) { return list.reduce(function (a, x) { return a === null || dateOf(x) < dateOf(a) ? x : a; }, null); }
     function logOf(input) { return (input.phraseLog && input.phraseLog.ph) || input.phraseLog || {}; }
+    function rowsOf(input, stages) {   // 照順序攤平成一題一列；date 空＝沒練過日期，done 或 date 有一個就算練過
+      const pr = input.progress || {};
+      return [].concat.apply([], stages.map(function (st) { return exsOf(st).map(function (e) {
+        const r = (pr.ex || {})[e.id] || {};
+        return { id: e.id, opt: !!e.optional, intro: !!st.intro, fresh: isNew(pr, st, e), done: !!r.done, date: r.date || '' };
+      }); }));
+    }
+    function played(x) { return x.done || !!x.date; }
+    function dateOf(x) { return x.date; }
+    function todoOf(rows) { return rows.filter(function (x) { return !x.opt && !x.fresh && !x.done; })[0]; }   // 第一題沒做完的；新題不佔主題，排在複習
+    function longest(rows) { return oldest(rows.filter(function (x) { return !x.opt && !x.fresh && !x.intro; }), dateOf); }   // 都做完了：最久沒練的
+    function isBeatDay(today) { return Math.round(Date.parse(today) / 864e5) % 3 === 0; }   // 每三天一次右手節奏；只看日期，同一天重排不會變
     // 前置題都練過（有完成或日期）才可以排：測驗看 needs，樂句看用到的技巧。skip＝當天的主題，還沒練，不算
     function readyOf(input, skip) {
       const ex = (input.progress || {}).ex || {};
@@ -12556,13 +12568,15 @@ window.COURSE = {
     // 第 0 階段：一分鐘換和弦（s0-e7），練過 s0-e6 才排、不跟主題或暖身（warmId）同一題；不然就是今天的題
     function applyOf(input, mainId, warmId) {
       const pr = input.progress || {}, stages = stagesOf(input.course, pr.start), quiz = pr.quiz || {}, ex = pr.ex || {}, log = logOf(input), ready = readyOf(input, mainId), prev = input.prev || {};
-      const now = stages.findIndex(function (st) { return st.exercises.some(function (e) { return e.id === mainId; }); });
+      const at = function (id) { return function (st) { return st.exercises.some(function (e) { return e.id === id; }); }; }, home = input.course.stages.filter(at(mainId))[0];
+      let now = stages.indexOf(home);
+      if (now < 0) { const rows = rowsOf(input, stages); now = stages.findIndex(at((todoOf(rows) || longest(rows)).id)); }   // 主題是右手節奏：進度照核心那題算
       if (stages[now].intro) return ready.ex('s0-e6') && mainId !== 's0-e7' && warmId !== 's0-e7' ? ['ex', 's0-e7'] : ['text', 'apply'];
       const quizzes = function (list, passed) { return [].concat.apply([], list.map(function (st) { return (st.quizzes || []).filter(function (q) { return quizCounts(q) && ready.quiz(q) && quizPassed(q, quiz[q.id]) === passed; }); })).map(function (q) { return ['quiz', q.id]; }); };
       const taken = function (x) { const r = quiz[x[1]]; return r.last || (r.fastDate > r.date ? r.fastDate : r.date) || ''; };   // 舊存檔沒有 last
       const byDate = function (f) { return function (a, b) { return f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0; }; };
       const ph = (input.phrases || []).filter(ready.phrase).sort(byDate(function (p) { return (log[p.id] || {}).date || ''; }));
-      const mine = function (p) { return (PHRASE_OF[stages[now].id] || []).indexOf(p.cat) >= 0; }, out = function (p) { return ['phrase', p.id]; };
+      const mine = function (p) { return (PHRASE_OF[home.id] || []).indexOf(p.cat) >= 0; }, out = function (p) { return ['phrase', p.id]; };
       const allDone = stages.every(function (st) { return st.exercises.every(function (e) { return e.optional || (ex[e.id] || {}).done || isNew(pr, st, e); }); });
       const fresh = quizzes(allDone ? stages : stages.slice(0, now), false).concat(ph.filter(mine).map(out), quizzes(stages.slice(now), false), ph.filter(function (p) { return !mine(p); }).map(out));
       const same = function (x) { return x[0] === prev.kind; }, list = fresh.filter(function (x) { return !same(x); }).concat(fresh.filter(same), quizzes(stages, true).sort(byDate(taken)));
@@ -12570,17 +12584,14 @@ window.COURSE = {
     }
     // input：{ course, progress, phraseLog, phrases:[{id,cat,tech}], today:'YYYY-MM-DD', prev:前一天的應用 {kind,id}（可省略） } → { v, date, prev, items }
     function plan(input) {
-      const course = input.course, ex = (input.progress || {}).ex || {}, list = function (stages) {
-        return [].concat.apply([], stages.map(function (st) { return exsOf(st).map(function (e) { return { id: e.id, opt: !!e.optional, intro: !!st.intro, fresh: isNew(input.progress, st, e) }; }); }));
-      };
-      const all = list(stagesOf(course, (input.progress || {}).start)), unit = list(course.stages.filter(function (st) { return st.unit; }));   // unit＝右手節奏：不當主題，做過的才進複習
-      const rec = function (x) { return ex[x.id] || {}; }, date = function (x) { return rec(x).date || ''; };
-      const played = function (x) { return !!(rec(x).done || rec(x).date); };
-      const todo = all.filter(function (x) { return !x.opt && !x.fresh && !rec(x).done; })[0];   // 新題不佔主題，排在複習
-      const main = todo || oldest(all.filter(function (x) { return !x.opt && !x.fresh && !x.intro; }), date);
-      const warm = all.slice(0, all.indexOf(main)).filter(function (x) { return played(x) && !x.fresh; }).pop();
+      const course = input.course, all = rowsOf(input, stagesOf(course, (input.progress || {}).start)), unit = rowsOf(input, course.stages.filter(function (st) { return st.unit; }));   // unit＝右手節奏
+      // 主題：核心題；每三天換成右手節奏（第 0 階段、核心一題都沒練過時不換）。核心都做完就每天右手節奏；全部做完輪最久沒練的
+      const core = todoOf(all), beat = todoOf(unit), last = function (rows) { return rows.filter(function (x) { return played(x) && !x.fresh; }).pop(); };
+      const beatNow = beat && (!core || (isBeatDay(input.today) && !core.intro && all.some(function (x) { return played(x) && !x.intro; })));
+      const main = beatNow ? beat : core || longest(all.concat(unit)), k = unit.indexOf(main);
+      const warm = k < 0 ? last(all.slice(0, all.indexOf(main))) : last(unit.slice(0, k)) || last(all.filter(function (x) { return !x.intro; }));   // 主題前面最後一題練過的；右手節奏第 1 題接核心的
       const app = applyOf(input, main.id, warm && warm.id);
-      const rev = all.filter(function (x) { return x.fresh; })[0] || oldest(all.concat(unit).filter(function (x) { return played(x) && x !== main && x !== warm && x.id !== app[1]; }), date);
+      const rev = all.filter(function (x) { return x.fresh; })[0] || oldest(all.concat(unit).filter(function (x) { return played(x) && x !== main && x !== warm && x.id !== app[1]; }), dateOf);
       const pickd = [
         warm ? ['ex', warm.id] : ['text', 'warmup'],
         ['ex', main.id],
@@ -12627,7 +12638,7 @@ window.COURSE = {
       return e;
     }
     function nb(t) { return t.split(/(\d+–\d+(?: 格)?)/).map(function (x, i) { return i % 2 ? el('span', { style: 'white-space:nowrap', text: x }) : x; }); }   // 「0–3 格」不拆成兩行
-    function dayStr() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function dayStr(add) { const d = new Date(); d.setDate(d.getDate() + (add || 0)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
     function input(L) {   // L＝存著的清單：隔天取它的應用當「前一天」，同一天重排取當初記下的
       const P = W.GuitarPhrase;
       return { course: W.COURSE, progress: E().progress, phrases: P && P.list ? P.list() : [], phraseLog: P && P.log ? P.log() : {}, today: dayStr(), prev: L ? L.date === dayStr() ? L.prev : (L.items || [])[3] : undefined };
@@ -12709,16 +12720,18 @@ window.COURSE = {
       }));
     }
     function headText(L) {
-      const id = L.items[1].id, st = stageOf('ex', id), stages = stagesOf(W.COURSE, E().progress.start), pr = E().progress.ex;
+      const main = L.items[1].id, st = stageOf('ex', main), stages = stagesOf(W.COURSE, E().progress.start), pr = E().progress.ex;
       const must = function (ext) { return [].concat.apply([], stages.filter(function (s) { return !!s.extension === ext; }).map(exsOf)).filter(function (e) { return !e.optional; }); };
       const done = function (a) { return a.filter(function (e) { return pr[e.id] && pr[e.id].done; }).length; };
       const core = must(false), ext = must(true), nC = done(core), nE = done(ext);
       const all = core.concat(ext), fresh = all.filter(function (e) { return E().isNew(e.id); }).length;
-      if (nC + nE + fresh === all.length) return ['課程都練完了', '已完成 ' + (nC + nE) + '／' + all.length + ' 題，' + (fresh ? '還有 ' + fresh + ' 題新的' : '今天練最久沒碰的')];
+      const beats = st.unit ? exsOf(st).filter(function (e) { return !e.optional; }) : [], nB = done(beats), beatText = nB < beats.length ? '，' + (st.short || st.title) + ' ' + nB + '／' + beats.length + ' 題' : '';
+      if (nC + nE + fresh === all.length) return ['課程都練完了', '已完成 ' + (nC + nE) + '／' + all.length + ' 題' + (fresh ? '，還有 ' + fresh + ' 題新的' : '') + (beatText || (fresh ? '' : '，今天練最久沒碰的'))];
+      const id = st.unit ? todoOf(rowsOf(input(), stages)).id : main, at = stageOf('ex', id);   // 主題是右手節奏：第幾週照核心那題算
       let wk = +thing('ex', id).week || 1;
-      if (!st.extension) stages.slice(0, stages.indexOf(st)).forEach(function (s) { wk += +s.weeks || 0; });
-      return [(st.extension ? '延伸第 ' : '第 ') + wk + ' 週・' + (st.short || st.title),
-        '已完成 ' + nC + '／' + core.length + ' 題' + (st.extension ? '，延伸 ' + nE + '／' + ext.length + ' 題' : '')];
+      if (!at.extension) stages.slice(0, stages.indexOf(at)).forEach(function (s) { wk += +s.weeks || 0; });
+      return [(at.extension ? '延伸第 ' : '第 ') + wk + ' 週・' + (st.short || st.title),
+        '已完成 ' + nC + '／' + core.length + ' 題' + (at.extension ? '，延伸 ' + nE + '／' + ext.length + ' 題' : '') + beatText];
     }
     // 選起點：第一次打開自動問；課程頁的「重新選起點」叫 ask()
     const ASKS = ['會調音、看得懂六線譜嗎？', 'C、G、Am、Em 換得順嗎？', '會彈大調音階嗎？'];
@@ -12769,7 +12782,7 @@ window.COURSE = {
       let foot;
       if (todo) foot = el('button', { type: 'button', class: 'td-go', onclick: function () { open(todo); }, text: L.started ? '接著練' : '開始今天的練習' });
       else {
-        const more = plan(input()).items[1];   // 明天的主題＝現在重排會排到的那題
+        const more = plan(Object.assign(input(), { today: dayStr(1) })).items[1];   // 明天的主題＝用明天的日期排（隔幾天才輪到右手節奏）
         foot = el('div', { class: 'td-end' }, [
           el('p', null, [el('b', { text: '今天練完了' }), el('span', { text: '明天從「' + titleOf(more) + '」開始' })]),
           el('button', { type: 'button', class: 'td-go', onclick: function () { from = null; E().go(routeOf(more)); }, text: '再練一題' })]);
