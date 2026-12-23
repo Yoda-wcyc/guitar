@@ -726,6 +726,7 @@
         });
         return svg;
       }
+      api.diagram = diagram;   // 暖身頁（today.js）借用
       const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/;
       function textLine(t) {   // 中日文每字佔 2 欄（跟和弦行的欄位對齊）
         const d = el('div', { class: 'cp-ln' });

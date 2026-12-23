@@ -1539,10 +1539,13 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
       function buildMap(S) {
         const segs = []; let cur = null, sum = 0, cnt = 0;
         const fin = function () { if (cur) { cur.v0 = sum / cnt; segs.push(cur); } cur = null; };
+        // 倒回不到 0.4 秒：跟時間讀數的抖動分不開，要連續 5 筆都往同一邊偏超過 0.15 秒才算
+        const off = function (s) { return s.v - (s.r - cur.r0) * cur.k - sum / cnt; };
+        const hop = function (i) { const w = S.slice(i, i + 5), d = off(w[0]) < 0 ? -1 : 1; return cnt >= 5 && w.length === 5 && w.every(function (s) { return s.p && off(s) * d > 0.15; }); };
         for (let i = 0; i < S.length; i++) {
           const s = S[i], q = S[i - 1];
           if (!s.p) { fin(); continue; }
-          if (cur && q && q.p && Math.abs((s.v - q.v) - (s.r - q.r) * cur.k) < 0.4 && (s.k || 1) === cur.k) { cur.r1 = s.r; sum += s.v - (s.r - cur.r0) * cur.k; cnt++; continue; }
+          if (cur && q && q.p && !hop(i) && Math.abs((s.v - q.v) - (s.r - q.r) * cur.k) < 0.4 && (s.k || 1) === cur.k) { cur.r1 = s.r; sum += s.v - (s.r - cur.r0) * cur.k; cnt++; continue; }
           fin();
           cur = { r0: s.r, r1: s.r, v0: s.v, k: s.k || 1 }; sum = s.v; cnt = 1;
         }
@@ -1550,19 +1553,89 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         return segs.map(function (g) { return { r0: g.r0, r1: g.r1, v0: g.v0, k: g.k }; });
       }
       // 錄音器有時會把沒聲音的那段（暫停、緩衝）整段省掉：錄到的長度 D 比較接近「牆上時間 W 扣掉空檔」時，就把空檔從對照表拿掉
-      // 空檔＝兩段之間超過 0.25 秒（拖動造成的分段只差一個取樣 0.1 秒，不算）；取樣每 0.1 秒，空檔實際長度≈間隔－0.1
+      // 空檔＝兩段之間超過 0.25 秒（拖動造成的分段只差一個取樣 0.1 秒，不算）；空檔實際長度＝間隔－影片走掉的時間；有拖動就算不出來，取樣每 0.1 秒，當作走了 0.1
+      function gapAt(map, i) {
+        const p = map[i - 1], d = i ? map[i].r0 - p.r1 : map[0].r0 + 0.1, go = i ? (map[i].v0 - p.v0) / p.k - (p.r1 - p.r0) : 0.1;
+        return d > 0.25 ? d - (go >= 0 && go <= 0.2 ? go : 0.1) : 0;
+      }
       function squeeze(map, W, D) {
         if (!map.length) return map;
-        const gap = function (i) { const d = i ? map[i].r0 - map[i - 1].r1 : map[0].r0 + 0.1; return d > 0.25 ? d - 0.1 : 0; };
+        const gap = function (i) { return gapAt(map, i); };
         let G = Math.max(0, W - map[map.length - 1].r1 - 0.1);
         for (let i = 0; i < map.length; i++) G += gap(i);
         if (G < 0.3 || Math.abs(D - (W - G)) >= Math.abs(D - W)) return map;
         let cut = 0;
         return map.map(function (g, i) { cut += gap(i); return { r0: g.r0 - cut, r1: g.r1 - cut, v0: g.v0, k: g.k }; });
       }
-      // 錄音秒 → 第幾段（暫停的那段裡回 -1）
+      // 暫停留在錄音裡的靜音（整段，或錄音器省掉後剩下的幾格）自己剪掉：停在音的中間，兩半接回去才會抓成一個音（不接＝後半個被當成新彈的）
+      // 靜音前後都還有聲音＝音被攔腰停住，整段剪；不是（音樂本來就在休止）只剪空檔那麼長；比空檔短很多＝那段有別的聲音，不剪
+      function splice(map, x, sr) {
+        const parts = []; let p = 0, cut = 0;
+        const loud = function (a) { let s = 0; for (let i = Math.max(0, a); i < Math.min(x.length, a + 0.01 * sr); i++) s += x[i] * x[i]; return Math.sqrt(s / (0.01 * sr)) > 0.01; };
+        const out = map.map(function (g, i) {
+          const q = map[i - 1], go = q ? (g.v0 - q.v0) / q.k - (q.r1 - q.r0) : -1;
+          if (go >= 0 && go <= 0.2) {   // 只有暫停、沒拖動
+            const L = gapAt(map, i); let a = 0, b = 0;
+            for (let c = Math.max(p, Math.round((q.r1 - 0.05) * sr)), e = Math.min(x.length, (g.r0 + 0.35) * sr); c < e; c++) { const c0 = c; while (c < x.length && Math.abs(x[c]) < 0.001) c++; if (c - c0 > b - a) { a = c0; b = c; } }
+            if (b - a > 0.015 * sr && (b - a) / sr > L - 0.3) {
+              if (!loud(a - Math.round(0.01 * sr)) || !loud(b)) b = Math.min(b, a + Math.round(L * sr));
+              parts.push(x.subarray(p, a)); p = b; cut += L;
+            }
+          }
+          return { r0: g.r0 - cut, r1: g.r1 - cut, v0: g.v0, k: g.k };
+        });
+        if (!parts.length) return { map: map, x: x };
+        parts.push(x.subarray(p));
+        const y = new Float32Array(parts.reduce(function (n, a) { return n + a.length; }, 0)); let o = 0;
+        parts.forEach(function (a) { y.set(a, o); o += a.length; });
+        return { map: out, x: y };
+      }
+      // 影片同一秒錄了兩次＝同一段聲音：拿各頻段的音量起伏互相對，把後面那段在錄音裡的位置（r0、r1）移到真正的地方
+      // 播放／拖動後聲音晚出來、錄音器多省或少省幾格靜音，都會讓暫停後的段落整段偏掉（量到 −340～＋112 ms），重錄的音就對不起來、變成兩個
+      // shortcut: 一段只移一個固定量；電腦太忙、錄到一半掉聲音的那種段內偏移救不了，沒有重疊的段落也不動
+      function alignMap(map, x, sr) {
+        const grp = map.map(function (g, i) { return i; }), out = map.map(function (g) { return Object.assign({}, g); });
+        // 每 5 ms 一格、每格 NB 個頻段的音量（前後各 10 ms）。分頻段才分得出音高：每個音一樣長一樣大聲時，只看總音量會錯開一個音
+        const hop = 0.005, NB = 6, H = Math.ceil(x.length / (hop * sr)) + 1, P = new Float64Array(H * NB), lp = new Float64Array(NB + 1), al = [];
+        for (let b = 0; b <= NB; b++) al.push(1 - Math.exp(-2 * Math.PI * 110 * Math.pow(2, b * 0.75) / sr));   // 110 Hz 起，每 9 個半音一段
+        for (let i = 0; i < x.length; i++) {
+          const f = Math.floor(i / (hop * sr)) * NB; let lo = lp[0] += al[0] * (x[i] - lp[0]);
+          for (let b = 1; b <= NB; b++) { const y = lp[b] += al[b] * (x[i] - lp[b]), d = y - lo; lo = y; P[f + b - 1] += d * d; }
+        }
+        for (let b = 0; b < NB; b++) { let e2 = 0, e3 = 0; for (let f = b; f < P.length; f += NB) { const e = P[f], nx = P[f + NB] || 0; P[f] = Math.sqrt(e2 + e3 + e + nx); e2 = e3; e3 = e; } }
+        const at = function (r0, g, v) { return NB * Math.max(0, Math.min(H - 1, Math.round((r0 + (v - g.v0) / g.k) / hop))); };   // 那段從錄音 r0 秒開始時，影片第 v 秒是哪一格
+        const end = function (g) { return g.v0 + (g.r1 - g.r0) * g.k; };
+        // 重疊越長越準：從重疊最長的兩段開始對，對好的併成一組（grp＝組裡最早那段）、之後一起移；最早那組不動。重疊不到半秒的，要非常像才算（連彈的音彼此很像，會錯開一個音）
+        const pairs = [];
+        out.forEach(function (g, j) { for (let i = 0; i < j; i++) { const h = out[i], a = Math.max(g.v0, h.v0), len = Math.min(end(g), end(h)) - a;
+          const e = Math.max(0, Math.min(0.35, (len - 0.5) / 2)), n = Math.floor((len - 2 * e) / 0.01);   // 段落頭尾還沒對好，可能混到隔壁段的聲音：夠長就頭尾各少比 0.35 秒
+          if (n > 20) pairs.push({ i: i, j: j, a: a + e, n: n });
+        } });
+        pairs.sort(function (a, b) { return b.n - a.n; }).forEach(function (o) {
+          if (grp[o.i] === grp[o.j]) return;
+          const j = grp[o.i] > grp[o.j] ? o.i : o.j, G = grp[j], g = out[j], h = out[o.i + o.j - j], n = o.n;
+          const min = n < 49 ? 0.95 : 0.8;   // 相關係數不到這個＝內容不一樣（廣告、雜音），不移
+          // 只比自己這段錄到的聲音，不能滑進隔壁段（會跟自己的原件對上）；隔壁段在同一組就跟著一起移
+          const lo = j ? out[j - 1].r1 + 0.1 : 0, hi = j + 1 < out.length ? out[j + 1].r0 : Infinity, loG = grp[j - 1] === G, hiG = grp[j + 1] === G;
+          let top = min, lag = 0;
+          for (let d = -100; d <= 100; d++) {
+            const L = d * hop, r0 = g.r0 + L, lo1 = loG ? lo + L : lo, hi1 = hiG ? hi + L : hi, U = [], W = [];
+            for (let q = 0; q < n; q++) { const v = o.a + q * 0.01, r = r0 + (v - g.v0) / g.k; if (r >= lo1 && r <= hi1) { U.push(at(h.r0, h, v)); W.push(at(r0, g, v)); } }
+            const m = U.length; let va = 0, vb = 0, ab = 0; if (m < 20 || m < n / 2) continue;
+            for (let b = 0; b < NB; b++) {
+              let sa = 0, sb = 0; for (let q = 0; q < m; q++) { sa += P[U[q] + b]; sb += P[W[q] + b]; }
+              for (let q = 0; q < m; q++) { const u = P[U[q] + b] - sa / m, e = P[W[q] + b] - sb / m; va += u * u; vb += e * e; ab += u * e; }
+            }
+            const c = va > 0 && vb > 0 ? ab / Math.sqrt(va * vb) - Math.abs(L) * 0.1 : 0;   // 一樣像（規律的連彈）就選移得少的
+            if (c > top) { top = c; lag = L; }
+          }
+          if (top > min) grp.forEach(function (x, k) { if (x === G) { out[k].r0 += lag; out[k].r1 += lag; grp[k] = grp[o.i + o.j - j]; } });
+        });
+        return out;
+      }
+      // 錄音秒 → 第幾段（暫停的那段裡回 -1）；兩段交界（前面那段最後一筆之後）算後面那段：每 0.1 秒取樣一次，真正拖動的那一刻在 r0 前 0.1 秒內
       function segAt(map, r) {
-        for (let i = 0; i < map.length; i++) { const g = map[i]; if (r >= g.r0 - 0.05 && r <= g.r1 + 0.15) return i; }
+        for (let i = map.length - 1; i >= 0; i--) { const g = map[i]; if (r >= g.r0 - 0.1 && (!i || r > map[i - 1].r1 + 0.001) && r <= g.r1 + 0.15) return i; }
         return -1;
       }
       // 錄音秒 → 影片秒；在暫停的那段裡回 null
@@ -1577,6 +1650,23 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
         const iv = [];
         map.forEach(function (g) { const a = Math.max(g.r0, ra), b = Math.min(g.r1 + 0.15, rb); if (b > a) iv.push([g.v0 + (a - g.r0) * g.k, g.v0 + (b - g.r0) * g.k]); });
         return iv;
+      }
+      // 抓到的音（從錄音 ra 秒算起）→ 影片時間（音長乘那段的速度）；暫停那段的音丟掉
+      // 段落一開頭（80 ms 內）的音可能是「從音的中間開始放」的後半個、或前一段放到最後一刻的音，不是新彈的，有下面任何一個證據就不要：
+      //   那一刻別段（也在這次抓的 ra～rb 裡）完整錄到過 → 以那段為準
+      //   當成前一段的音來算，別段有同一個音
+      function mapNotes(ns, map, ra, rb) {
+        const V = function (g, r) { return g.v0 + (r - g.r0) * g.k; };
+        const all = ns.map(function (n) {
+          const r = n.t + ra, i = segAt(map, r + 0.03); if (i < 0) return null;   // 抓到的起點最多早 30 ms
+          const g = map[i], p = map[i - 1];
+          return { n: Object.assign({}, n, { t: V(g, r), dur: n.dur * g.k }), i: i, old: p ? V(p, r) : null, edge: r < Math.max(g.r0, ra, p ? p.r1 + 0.1 : 0) + 0.08 };
+        }).filter(Boolean);
+        return all.filter(function (o) {
+          const n = o.n, i = o.i; if (!o.edge) return true;
+          if (map.some(function (h, j) { const q = h.r0 + (n.t - h.v0) / h.k; return j !== i && q > Math.max(h.r0, ra) + 0.1 && q < Math.min(h.r1, rb) - 0.1; })) return false;
+          return o.old == null || !all.some(function (b) { return !b.edge && b.i !== i - 1 && b.n.midi === n.midi && Math.abs(b.n.t - o.old) < 0.06; });
+        }).map(function (o) { return o.n; });
       }
       // 重抓：區間外的舊音留著；區間內手動加的、改過音高的、指定過弦格的、改過技法的留著；
       // 新抓到的音如果被刪過（tombs）或跟留著的音同時（80 ms 內）就不加
@@ -1726,7 +1816,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
       const core = { ytUrl: ytUrl, ytId: ytId, chords: chords, chordLabels: chordLabels, nameChord: nameChord, bpmOf: bpmOf, beatPhase: beatPhase, noteName: noteName, midiFreq: midiFreq,
         decimate: decimate, track: track, segment: segment, analyze: analyze, positions: positions, bestPath: bestPath, tabCells: tabCells, tabText: tabText,
         token: token, techZh: techZh, contourPieces: contourPieces, contourCut: contourCut, contourAt: contourAt, shiftRange: shiftRange, isLow: isLow, packNote: packNote, unpackNote: unpackNote, packPc: packPc, unpackPc: unpackPc, REC_V: REC_V,
-        dropHarmonics: dropHarmonics, skyline: skyline, buildMap: buildMap, squeeze: squeeze, segAt: segAt, mapT: mapT, unmapT: unmapT, vRanges: vRanges, mergeNotes: mergeNotes, dedupe: dedupe, bpOpt: bpOpt, LO: LO, HI: HI };
+        dropHarmonics: dropHarmonics, skyline: skyline, buildMap: buildMap, squeeze: squeeze, splice: splice, alignMap: alignMap, segAt: segAt, mapT: mapT, unmapT: unmapT, vRanges: vRanges, mapNotes: mapNotes, mergeNotes: mergeNotes, dedupe: dedupe, bpOpt: bpOpt, LO: LO, HI: HI };
       (typeof window !== 'undefined' ? window : globalThis).ListenTool = core;
       if (typeof document === 'undefined' || !document.getElementById('lsTool')) return;
 
@@ -2037,7 +2127,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
           for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
           st.mono = mono; st.sr = buf.sampleRate; st.dur = buf.duration; st.peaks = null; st.blob = vfile ? null : blob; $('lsDl').disabled = !st.blob;
           st.ra = 0; st.rb = Math.min(buf.duration, 300);
-          if (map) { st.map = squeeze(map.segs, map.W, buf.duration); st.recW = map.W; setMode(st.mode === 'file' ? 'file' : 'video'); }
+          if (map) { const c = splice(squeeze(map.segs, map.W, buf.duration), mono, st.sr); st.mono = c.x; st.dur = c.x.length / st.sr; st.rb = Math.min(st.dur, 300); st.map = alignMap(c.map, c.x, st.sr); st.recW = map.W; setMode(st.mode === 'file' ? 'file' : 'video'); }
           else if (vfile) { st.map = [{ r0: 0, r1: buf.duration, v0: 0, k: 1 }]; setMode('file'); }
           else {
             if (audio.src) URL.revokeObjectURL(audio.src);
@@ -2329,9 +2419,7 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
               if (window.__LS_KEEP_RAW__) st.lastRaw = { y: r.bp.y, raw: r.bp.raw, lo: lo };   // 測試：拿同一份輸入給 node 版引擎比對
             }
           }
-          // 錄音秒 → 影片秒（音長乘那段的速度）；暫停那段的音丟掉
-          const toV = function (n) { const r0 = n.t + st.ra, i = segAt(st.map, r0); if (i < 0) return null; const g = st.map[i]; return Object.assign({}, n, { t: g.v0 + (r0 - g.r0) * g.k, dur: n.dur * g.k }); };
-          mel = mel.map(toV).filter(Boolean); all = all.map(toV).filter(Boolean);
+          mel = mapNotes(mel, st.map, st.ra, st.rb); all = mapNotes(all, st.map, st.ra, st.rb);
           const inR = function (n) { return iv.some(function (q) { return n.t >= q[0] - 0.02 && n.t < q[1]; }); };
           st.notes = mergeNotes(st.notes, mel, iv, st.tombs);
           st.all = st.all.filter(function (n) { return !inR(n); }).concat(dedupe(all)).sort(function (a, b) { return a.t - b.t; });
