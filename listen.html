@@ -343,7 +343,7 @@
       .ls-strs, .ls-tab { font-size: 13px; }
       .ls-pitch { height: 120px; }
     }
-  </style>
+  :root{--ease-q:cubic-bezier(.38224,.00765,.17436,.57453)}</style>
 </head>
 <body>
   <main class="ls-tool" id="lsTool">
@@ -381,7 +381,7 @@
       <div class="ls-row">
         <button type="button" id="lsPlay">▶ 播放</button>
         <span class="ls-seg" id="lsRate"><button type="button" data-r="0.5">0.5x</button><button type="button" data-r="0.75">0.75x</button><button type="button" data-r="1" class="active">1x</button></span>
-        <span class="ls-volw"><button type="button" id="lsMute" class="ls-mute" aria-pressed="false" title="靜音／取消靜音" aria-label="靜音"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="on" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg></button><input type="range" id="lsVol" class="ls-vol" min="0" max="100" step="1" value="100" aria-label="音量" title="音量"><span class="ls-lab ls-volv" id="lsVolV">100%</span></span>
+        <span class="ls-volw"><button type="button" id="lsMute" class="ls-mute" aria-pressed="false" title="靜音／取消靜音" aria-label="靜音"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="on" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/><defs><path d="M.27487 .19563L.32776 .40090"/></defs></svg></button><input type="range" id="lsVol" class="ls-vol" min="0" max="100" step="1" value="100" aria-label="音量" title="音量"><span class="ls-lab ls-volv" id="lsVolV">100%</span></span>
         <label class="ls-lab"><input type="checkbox" id="lsLoop" checked> A-B 重複</label>
         <button type="button" id="lsSetA">設 A</button>
         <button type="button" id="lsSetB">設 B</button>
@@ -2926,19 +2926,23 @@ globalThis.ListenEngine = { transcribe, finger, positions, noteToken, tabText, n
 <style>
 .g-own { margin: 0 0 -20px; padding: 20px 16px; font-size: 12px; line-height: 1.7; text-align: center; text-wrap: balance; word-break: keep-all; color: var(--g-fg); opacity: .75; }
 body:has(#tab-11:not([hidden]) #phOne:not([hidden])) .g-own { margin-bottom: 44px; }
+@media (max-width: 480px) {   /* 手機要三行：收緊，375×667「先問三題」才能一頁看完 */
+  .g-own { padding-bottom: 6px; line-height: 1.5; }
+  body:has(#tab-11:not([hidden]) #phOne:not([hidden])) .g-own { margin-bottom: 58px; }
+}
 </style>
-<p class="g-own" data-yoda-own></p>
+<p class="g-own" data-yoda-own>© 本公司 Yoda Research 版權所有（網站設計、程式與自編內容）。歌曲、歌詞、樂譜、他人影片、第三方程式庫與你自己載入的檔案，權利屬原作者。</p>
 <script>window.__yodaOwnHome = 'https://yoda-wcyc.github.io/guitar/listen.html';</script>
 <script>
 /* © Yoda Research 版權所有。本檔與載入本檔的頁面內容，未經同意不得整頁轉載。
    不連外、不存東西、不收集讀者資料。[data-yoda-own] 元素會填進版權標註，沒放就加在內容最下面。 */
 (function(){
   if(window.yodaOwn) return;
-  var SHORT='© Yoda Research 版權所有';
+  var SHORT='© 本公司 Yoda Research 版權所有';
   var TEXT=SHORT+'。歡迎分享連結，請勿整頁轉載；引用的新聞、數據、圖片與第三方素材，權利屬原作者。';
   var HOME=window.__yodaOwnHome||'https://yoda-research-next.vercel.app/';   // 正版網址，各站可在載入前自己指定
   // 自己的網域
-  var OWN=/^(yoda-wcyc\.github\.io|(yoda|kids)-[a-z0-9-]+\.vercel\.app)$/;
+  var OWN=/^(yoda-wcyc\.github\.io|(yoda-research|yoda-ta-engine|kids|carhelp|crashledger)[a-z0-9-]*\.vercel\.app)$/;
   // 不算抄走：空字串(file://、srcdoc、blob:)、本機、純 IP、翻譯代理、網頁存檔、Claude 預覽
   var SKIP=/^$|^localhost$|\.(localhost|local|test)$|^[\d.]+$|^\[|\.translate\.goog$|\.googleusercontent\.com$|^web\.archive\.org$|(^|\.)(claude\.ai|claudeusercontent\.com)$/;
 
@@ -2958,7 +2962,7 @@ body:has(#tab-11:not([hidden]) #phOne:not([hidden])) .g-own { margin-bottom: 44p
 
   function fill(){
     var d=document, box=d.querySelectorAll('[data-yoda-own]');
-    if(!box.length){
+    if(!box.length && !window.__yodaOwnNoLine){
       var p=d.createElement('p'); p.setAttribute('data-yoda-own','');
       (d.querySelector('main,.main')||d.body).appendChild(p); box=[p];
       // 外框頁：報告載進 iframe 後，報告自己有標註，外框這行收起來（也避免多一條捲軸）
@@ -2978,7 +2982,7 @@ body:has(#tab-11:not([hidden]) #phOne:not([hidden])) .g-own { margin-bottom: 44p
     });
     if(!window.__yodaOwnNoMark) [].forEach.call(d.querySelectorAll('p'),function(p){
       var t=p.textContent;
-      if(t.length>=40 && t.indexOf(MARK)<0 && !p.isContentEditable) p.appendChild(d.createTextNode(MARK));
+      if(t.length>=40 && t.indexOf(MARK)<0 && !p.isContentEditable && !p.closest('[data-yoda-skip]')) p.appendChild(d.createTextNode(MARK));
     });
   }
 
