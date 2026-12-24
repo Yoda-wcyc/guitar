@@ -386,6 +386,8 @@
     .sb-label { font-weight: bold; color: var(--g-dim); }
     .shared-bar button, .shared-bar input[type=number], .shared-bar select { min-height: 44px; font-size: 14px; }
     .shared-bar button { min-width: 44px; padding: 5px 10px; }
+    .shared-bar #mDown, .shared-bar #mUp { background: var(--g-card2); color: var(--g-fg); border: 1px solid var(--g-line); }   /* 同樂句頁的 −5／+5：主色只給「開始」 */
+    .shared-bar #mDown:hover, .shared-bar #mUp:hover { border-color: var(--g-hi); }
     .shared-bar input[type=number] { width: 72px; padding: 5px 6px; appearance: textfield; -moz-appearance: textfield; }
     .shared-bar input[type=number]::-webkit-inner-spin-button { display: none; }   /* 旁邊有 −5／+5；上下小箭頭會吃掉寬度，三位數被切 */
     .shared-bar select { padding: 5px 6px; }
@@ -717,7 +719,7 @@
     .ph-filter { display: flex; flex-wrap: wrap; gap: 6px; }
     .ph-filter button { height: 44px; padding: 0 12px; font-size: 14px; border-radius: 22px; background: var(--g-card); color: var(--g-fg); border: 1px solid var(--g-line); }
     .ph-filter button[aria-pressed="true"] { background: var(--g-acc); color: var(--g-acc-fg); border-color: var(--g-acc); font-weight: bold; }
-    .ph-cat h3 { margin: 0 0 6px; font-size: 15px; color: var(--g-hi); }
+    .ph-cat h3 { margin: 0 0 6px; font-size: 15px; color: var(--g-fg); }
     .ph-item { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 12px; margin-bottom: 6px; background: var(--g-card); color: var(--g-fg); border: 1px solid var(--g-line); border-radius: 10px; text-decoration: none; }
     .ph-item:hover { border-color: var(--g-acc); }
     .ph-lv { flex: none; width: 24px; line-height: 22px; text-align: center; font-size: 13px; color: var(--g-dim); border: 1px solid var(--g-line); border-radius: 50%; }
@@ -839,7 +841,8 @@
     .tl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
     .tl-card { display: block; min-height: 88px; padding: 16px; border: 1px solid var(--g-line); border-radius: 12px; background: var(--g-card); color: var(--g-fg); box-shadow: var(--g-shadow); text-decoration: none; }
     .tl-card:hover { border-color: var(--g-hi); }
-    .tl-card b { display: block; font-size: 18px; color: var(--g-hi); }
+    .tl-card b { display: block; font-size: 18px; color: var(--g-fg); }
+    .tl-card:hover b { color: var(--g-hi); }
     .tl-card span { display: block; margin-top: 6px; font-size: 15px; line-height: 1.5; color: var(--g-dim); }
 
     /* ==================== v15 指法庫（#tab-1）：蓋掉原站寫死的顏色和版面 ==================== */
