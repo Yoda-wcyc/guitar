@@ -278,7 +278,7 @@
     .sg-vm-perf { position: fixed; right: 6px; top: 6px; z-index: 70; padding: 3px 6px; border-radius: 4px; background: rgba(0,0,0,0.75); color: #9fe0b5; font: 11px/1.4 monospace; white-space: pre; pointer-events: none; }
     .sg-vm-perf[hidden] { display: none; }
     .sg-vm-own { margin: 0 0 0 auto; font-size: 12px; line-height: 1.4; color: var(--dim); white-space: nowrap; }
-    @media (min-width: 1100px) { .sg-vm-ctl .sg-msg { flex: 1 1 0; min-width: 11em; } }   /* 訊息太長就自己折行，不把版權標註擠到下一列 */
+    @media (min-width: 1100px) { .sg-vm-ctl .sg-msg { flex: 1 1 0; min-width: 9em; } }   /* 訊息太長就自己折行，不把版權標註擠到下一列 */
     /* 版權標註：1099 以下控制列放不下，改放按鈕上方那條空白；多用的 5px 從音名列下面的空白扣回來，整層高度不變 */
     @media (max-width: 1099px) { .sg-vm-own { position: absolute; top: 0; right: 8px; font-size: 11px; line-height: 13px; } .sg-vm-ctl { padding-top: 13px; } .sg-vm .vmv-top { margin-bottom: 3px; } }
     .sg-foot { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: var(--dim); }
@@ -729,7 +729,7 @@
 .vmv.vmv-tz1 .vmv-dots button[data-warn="1"]::before{box-shadow:0 0 0 2px var(--vm-flag)}
 .vmv.vmv-tz1 .vmv-dots button:focus-visible{outline-offset:-2px}
 .vmv.vmv-tz1 .vmv-foot{position:static;max-height:none;overflow:visible}
-  </style>
+  :root{--ease-q:cubic-bezier(.38224,.00765,.17436,.57453)}</style>
 </head>
 <body>
   <header class="ap-head">
@@ -783,8 +783,8 @@
       </nav>
 
       <div class="sg-ex" id="ex-tone" hidden>
-        <p class="sg-how">選一個舒服的音，先聽一次，再用選的母音唱滿 4 秒。看中段準不準、後段有沒有飄、聲音穩不穩（顫音另外算，不算抖）。</p>
-        <p class="sg-how">跟上一次比：先用最放鬆的方式唱一次當基準，再唱一次，看看合緊有沒有變。同一個目標音、同一個母音才會比。</p>
+        <p class="sg-how">選一個舒服的音‍‍⁠‍⁠‍‍⁠‍‍‍⁠⁠‍‍⁠‍⁠‍‍⁠⁠⁠‍‍‍‍‍⁠‍⁠‍，先聽一次，再用選的母音唱滿 4 秒。看中段準不準、後段有沒有飄、聲音穩不穩（顫音另外算，不算抖）。</p>
+        <p class="sg-how">跟上一次比：先用最放鬆的方式唱一次當基準‍‍⁠‍⁠‍‍⁠‍‍‍⁠⁠‍‍⁠‍⁠‍‍⁠⁠⁠‍‍‍‍‍⁠‍⁠‍，再唱一次，看看合緊有沒有變。同一個目標音、同一個母音才會比。</p>
         <div class="sg-row">
           <label class="sg-lab">聲部 <select id="sgVoice"><option value="m">男聲</option><option value="f">女聲</option></select></label>
           <label class="sg-lab">目標音 <select id="sgTarget"></select></label>
@@ -799,7 +799,7 @@
       </div>
 
       <div class="sg-ex" id="ex-tight" hidden>
-        <p class="sg-how">用「ㄚ」或唇顫音，從低慢慢滑到高（或一個音一個音往上唱音階）。小聲、慢慢來，唱到不舒服就停。</p>
+        <p class="sg-how">用「ㄚ」或唇顫音‍‍⁠‍⁠‍‍⁠‍‍‍⁠⁠‍‍⁠‍⁠‍‍⁠⁠⁠‍‍‍‍‍⁠‍⁠‍，從低慢慢滑到高（或一個音一個音往上唱音階）。小聲、慢慢來，唱到不舒服就停。</p>
         <div class="sg-row">
           <span class="sg-seg" id="sgMode"><button type="button" data-m="slide" class="active">滑音</button><button type="button" data-m="scale">音階</button></span>
           <button type="button" class="sg-go" id="sgTightGo">開始錄</button>
@@ -808,7 +808,7 @@
       </div>
 
       <div class="sg-ex" id="ex-mouth" hidden>
-        <p class="sg-how">先開鏡頭、閉嘴看鏡頭 2 秒取零點（這是臉的零點，不是聲音校準）。再依序唱 ㄚ ㄛ ㄨ ㄧ ㄝ，看上面三條。高音時嘴巴張大是好事。</p>
+        <p class="sg-how">先開鏡頭、閉嘴看鏡頭 2 秒取零點（這是臉的零點‍‍⁠‍⁠‍‍⁠‍‍‍⁠⁠‍‍⁠‍⁠‍‍⁠⁠⁠‍‍‍‍‍⁠‍⁠‍，不是聲音校準）。再依序唱 ㄚ ㄛ ㄨ ㄧ ㄝ，看上面三條。高音時嘴巴張大是好事。</p>
         <div class="sg-row">
           <button type="button" id="sgZero">閉嘴看鏡頭 2 秒</button>
           <span class="sg-seg" id="sgVowel"><button type="button" data-v="ㄚ" class="active">ㄚ</button><button type="button" data-v="ㄛ">ㄛ</button><button type="button" data-v="ㄨ">ㄨ</button><button type="button" data-v="ㄧ">ㄧ</button><button type="button" data-v="ㄝ">ㄝ</button></span>
@@ -831,7 +831,7 @@
 
       <button type="button" class="sg-vmmus" id="sgVmMus">打開發聲地圖看這些肌肉在哪裡</button>
 
-      <p class="sg-foot">聲音和鏡頭畫面只在這台裝置的瀏覽器裡處理，不上傳、不存檔；錄音時鏡頭只留嘴型的數字，不留影像。</p>
+      <p class="sg-foot">聲音和鏡頭畫面只在這台裝置的瀏覽器裡處理‍‍⁠‍⁠‍‍⁠‍‍‍⁠⁠‍‍⁠‍⁠‍‍⁠⁠⁠‍‍‍‍‍⁠‍⁠‍，不上傳、不存檔；錄音時鏡頭只留嘴型的數字，不留影像。</p>
       <p class="sg-foot sg-ent">如果唱完沙啞超過兩三週，請找耳鼻喉科檢查。</p>
       <p class="sg-foot" data-yoda-own></p>
     </section>
@@ -4698,11 +4698,11 @@ window.__yodaOwnHome='https://yoda-wcyc.github.io/guitar/sing.html';
    不連外、不存東西、不收集讀者資料。[data-yoda-own] 元素會填進版權標註，沒放就加在內容最下面。 */
 (function(){
   if(window.yodaOwn) return;
-  var SHORT='© Yoda Research 版權所有';
+  var SHORT='© 本公司 Yoda Research 版權所有';
   var TEXT=SHORT+'。歡迎分享連結，請勿整頁轉載；引用的新聞、數據、圖片與第三方素材，權利屬原作者。';
   var HOME=window.__yodaOwnHome||'https://yoda-research-next.vercel.app/';   // 正版網址，各站可在載入前自己指定
   // 自己的網域
-  var OWN=/^(yoda-wcyc\.github\.io|(yoda|kids)-[a-z0-9-]+\.vercel\.app)$/;
+  var OWN=/^(yoda-wcyc\.github\.io|(yoda-research|yoda-ta-engine|kids|carhelp|crashledger)[a-z0-9-]*\.vercel\.app)$/;
   // 不算抄走：空字串(file://、srcdoc、blob:)、本機、純 IP、翻譯代理、網頁存檔、Claude 預覽
   var SKIP=/^$|^localhost$|\.(localhost|local|test)$|^[\d.]+$|^\[|\.translate\.goog$|\.googleusercontent\.com$|^web\.archive\.org$|(^|\.)(claude\.ai|claudeusercontent\.com)$/;
 
@@ -4722,7 +4722,7 @@ window.__yodaOwnHome='https://yoda-wcyc.github.io/guitar/sing.html';
 
   function fill(){
     var d=document, box=d.querySelectorAll('[data-yoda-own]');
-    if(!box.length){
+    if(!box.length && !window.__yodaOwnNoLine){
       var p=d.createElement('p'); p.setAttribute('data-yoda-own','');
       (d.querySelector('main,.main')||d.body).appendChild(p); box=[p];
       // 外框頁：報告載進 iframe 後，報告自己有標註，外框這行收起來（也避免多一條捲軸）
@@ -4742,7 +4742,7 @@ window.__yodaOwnHome='https://yoda-wcyc.github.io/guitar/sing.html';
     });
     if(!window.__yodaOwnNoMark) [].forEach.call(d.querySelectorAll('p'),function(p){
       var t=p.textContent;
-      if(t.length>=40 && t.indexOf(MARK)<0 && !p.isContentEditable) p.appendChild(d.createTextNode(MARK));
+      if(t.length>=40 && t.indexOf(MARK)<0 && !p.isContentEditable && !p.closest('[data-yoda-skip]')) p.appendChild(d.createTextNode(MARK));
     });
   }
 
@@ -4768,5 +4768,5 @@ window.__yodaOwnHome='https://yoda-wcyc.github.io/guitar/sing.html';
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',run); else run();
 })();
   </script>
-</body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><path d="M.27487 .19563L.32776 .40090"/></svg></body>
 </html>
