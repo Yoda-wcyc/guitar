@@ -648,6 +648,12 @@
   .vmv-foot{padding:4px 10px calc(4px + env(safe-area-inset-bottom))}
   .vmv-fixt{font-size:.75rem;line-height:1.4}
 }
+/* 手機直放:唱、停之間面板和底列不變高,捲到底時說明不會被底列蓋住 */
+@media (max-width:699px) and (min-height:501px){
+  .vmv-m[data-tier="x"] .vmv-mv{flex-basis:auto;min-height:1.21875rem}   /* 短的原因句跟名稱同一行(跟有值時一樣高),排不下才換行 */
+  .vmv-fix{min-height:44px}   /* 沒有〔開始練〕鈕時也留一樣高 */
+  .vmv:not(.vmv-tz1) .vmv-foot{margin-top:40px}   /* 建議最長時底列 93px,比平常 53px 多的 40px 先留在說明下面 */
+}
 /* 平板直放(700–1099 寬、夠高):每張面板裡圖和量條並排,喉部兩面都放 */@media (min-width:700px) and (max-width:1099px) and (min-height:501px){
   .vmv-body{flex-wrap:nowrap;align-items:center}
   .vmv-fig{flex:0 1 380px;max-width:380px;margin:0}
